@@ -14,29 +14,49 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: latest-stable }
       - name: Bundle the game into the app
         run: |
           cd web && ./build.sh && cd ../ios-app
           npm ci
           ./build-www.sh
           npx cap sync ios
-      - name: Compile check (simulator, no signing)
+      - name: Download Capacitor framework (with retries)
+        shell: bash
         run: |
+          set -o pipefail
+          rm -rf ~/Library/Caches/org.swift.swiftpm "$RUNNER_TEMP/spm"
+          for i in 1 2 3; do
+            if xcodebuild -resolvePackageDependencies -project ios-app/ios/App/App.xcodeproj -scheme App \
+                 -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm"; then exit 0; fi
+            echo "Package download failed (try $i), retrying"; rm -rf ~/Library/Caches/org.swift.swiftpm; sleep 5
+          done
+          exit 1
+      - name: Compile check (simulator, no signing)
+        shell: bash
+        run: |
+          set -o pipefail
           xcodebuild -project ios-app/ios/App/App.xcodeproj -scheme App -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -20
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" -disableAutomaticPackageResolution \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -40
       - name: Archive and send to TestFlight
+        shell: bash
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
         run: |
+          set -o pipefail
           if [ -z "$ASC_KEY_ID" ]; then echo "::notice::Apple secrets not set yet; compile check only."; exit 0; fi
           echo "$ASC_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
           AUTH="-allowProvisioningUpdates -authenticationKeyPath $RUNNER_TEMP/AuthKey.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
           xcodebuild -project ios-app/ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
             DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" -disableAutomaticPackageResolution \
             $AUTH archive | tail -20
           sed "s/TEAM_ID_HERE/$TEAM_ID/" ios-app/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
