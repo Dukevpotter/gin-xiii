@@ -1,5 +1,6 @@
 # Publishes the website (gin-xiii.firebaseapp.com) and database rules whenever web/ changes.
-# Needs one secret: FIREBASE_SERVICE_ACCOUNT (the JSON key from Firebase > Project settings > Service accounts).
+# Needs the secret FIREBASE_SERVICE_ACCOUNT_GIN_XIII, which `firebase init hosting:github` creates for you
+# (or FIREBASE_SERVICE_ACCOUNT with a key you made yourself). Database rules still deploy by hand.
 name: Publish website
 on:
   push:
@@ -17,9 +18,9 @@ jobs:
         run: cd web && ./build.sh
       - name: Deploy to Firebase
         env:
-          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GIN_XIII || secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           if [ -z "$SA" ]; then echo "::warning::FIREBASE_SERVICE_ACCOUNT secret not set yet; skipping deploy."; exit 0; fi
           echo "$SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx --yes firebase-tools@latest deploy --project gin-xiii --only hosting,firestore:rules --non-interactive
+          cd web && npx --yes firebase-tools@latest deploy --project gin-xiii --only hosting --non-interactive
