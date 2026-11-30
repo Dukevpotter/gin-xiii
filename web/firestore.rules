@@ -1,0 +1,59 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMember() { return signedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid)); }
+    function isAdmin() {
+      return signedIn() && request.auth.token.email == 'duke.v.potter@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    // The family code lives here. No phone can read it; the rules below compare against it.
+    match /config/{doc} { allow read, write: if false; }
+
+    match /members/{uid} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.code == get(/databases/$(database)/documents/config/secret).data.code;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.code == resource.data.code;
+    }
+
+    // Player profiles: family members can see each other's rank and record; only you can change yours.
+    match /profiles/{uid} {
+      allow read: if isMember();
+      allow create, update: if isMember() && request.auth.uid == uid;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Contact us: anyone signed in can send; only the admin can read, mark or delete.
+    match /contact/{msg} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.text is string && request.resource.data.text.size() <= 2000
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'email', 'topic', 'text', 'at', 'status']);
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /games/{gameId} {
+      allow read: if isMember();
+      allow create: if isMember() && request.resource.data.hostId == request.auth.uid;
+      allow update: if isMember() && (resource.data.hostId == request.auth.uid
+        || request.auth.uid in resource.data.get('players', []));
+      allow delete: if isMember() && resource.data.hostId == request.auth.uid;
+
+      match /seats/{uid} {
+        allow read: if isMember();
+        allow write: if isMember() && (request.auth.uid == uid
+          || get(/databases/$(database)/documents/games/$(gameId)).data.hostId == request.auth.uid);
+      }
+
+      // Quick reactions: only the preset phrases, so there is no typed chat to moderate.
+      match /reactions/{r} {
+        allow read: if isMember();
+        allow create: if isMember() && request.resource.data.uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'text', 'at'])
+          && request.resource.data.text in ['Nice play!', 'Good game!', 'Your turn!', 'Ouch!', 'Lucky draw!', 'Well played', 'Hurry up!', 'Uh oh…', 'Ha!', 'Thanks!'];
+      }
+    }
+  }
+}

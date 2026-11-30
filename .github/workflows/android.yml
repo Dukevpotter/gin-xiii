@@ -1,0 +1,33 @@
+# Builds the Google Play package (Android App Bundle) for the Trusted Web Activity.
+# Needs secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_PASSWORD (upload key, alias "ginxiii").
+# Without them it builds an unsigned bundle so you can confirm everything compiles.
+name: Android app
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Build the bundle
+        run: cd android && chmod +x gradlew && ./gradlew --no-daemon bundleRelease
+      - name: Sign the bundle
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          AAB=android/app/build/outputs/bundle/release/app-release.aab
+          if [ -z "$KS" ]; then echo "::notice::No upload key yet; leaving the bundle unsigned."; cp "$AAB" gin-xiii-unsigned.aab; exit 0; fi
+          echo "$KS" | base64 --decode > "$RUNNER_TEMP/upload.keystore"
+          jarsigner -keystore "$RUNNER_TEMP/upload.keystore" -storepass "$KS_PASS" -keypass "$KEY_PASS" "$AAB" ginxiii
+          cp "$AAB" gin-xiii.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gin-xiii-android
+          path: gin-xiii*.aab

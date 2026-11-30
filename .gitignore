@@ -1,0 +1,13 @@
+node_modules/
+ios-app/www/
+ios-app/ios/App/App/public/
+ios-app/ios/App/App/capacitor.config.json
+ios-app/ios/App/App/config.xml
+android/.gradle/
+android/app/build/
+android/build/
+*.keystore
+*.jks
+*.p8
+sa.json
+.DS_Store

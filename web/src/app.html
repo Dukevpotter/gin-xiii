@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e2b21">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gin XIII">
+<title>Gin XIII</title>
+
+<style>
+@font-face{font-family:"Fraunces";font-weight:600;font-display:swap;src:url(/fonts/fraunces-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Fraunces";font-weight:800;font-display:swap;src:url(/fonts/fraunces-latin-800-normal.woff2) format("woff2")}
+@font-face{font-family:"Figtree";font-weight:400;font-display:swap;src:url(/fonts/figtree-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Figtree";font-weight:500;font-display:swap;src:url(/fonts/figtree-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Figtree";font-weight:600;font-display:swap;src:url(/fonts/figtree-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Figtree";font-weight:700;font-display:swap;src:url(/fonts/figtree-latin-700-normal.woff2) format("woff2")}
+/* Layout idea: one family card table — felt board up top, your hand docked at the bottom like it's in your fingers. */
+:root{
+  --felt:#163f31; --felt-deep:#0e2b21; --ink:#f4eddc; --muted:#a8bfb0;
+  --brass:#d9aa4b; --card:#fbf7ee; --red:#b3261e; --black:#1c1c1f;
+  --line:rgba(244,237,220,.14); --panel:rgba(8,26,20,.55);
+  --display:"Fraunces", Georgia, serif; --body:"Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:radial-gradient(120% 80% at 50% 0%, #1d5240 0%, var(--felt) 45%, var(--felt-deep) 100%) fixed;background-color:var(--felt);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.4;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left))}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0}
+.muted{color:var(--muted)}
+.btn{border:1px solid var(--line);background:rgba(244,237,220,.06);border-radius:10px;padding:10px 14px;font-weight:600}
+.btn.primary{background:var(--brass);color:#2a1d05;border-color:transparent}
+a.btn{text-decoration:none;color:inherit;display:inline-block}
+.btn.small{padding:6px 10px;font-size:13px}
+.btn:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+input[type=text],input[type=email],input[type=password]{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--ink);font:inherit}
+label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;background:rgba(244,237,220,.1);white-space:nowrap}
+.pill.live{background:rgba(217,170,75,.22);color:var(--brass)}
+
+/* Home */
+.masthead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:8px 0 18px}
+.logo{font-size:44px;font-weight:800;letter-spacing:-.02em;line-height:.9}
+.logo span{color:var(--brass)}
+.ladder{display:grid;grid-template-columns:repeat(13,1fr);gap:3px;margin-top:10px}
+.ladder div{font-family:var(--display);font-weight:600;font-size:11px;text-align:center;padding:2px 0;border-radius:4px;background:rgba(244,237,220,.07)}
+.ladder div.on{background:var(--brass);color:#2a1d05}
+.stack{display:grid;gap:14px}
+.gamelist{display:grid;gap:8px}
+.gamerow{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%;border:1px solid var(--line);background:rgba(0,0,0,.18);border-radius:12px;padding:12px}
+.gamerow b{font-weight:700;display:block}
+.rules{font-size:14px}
+.rules li{margin:4px 0}
+.rules summary{font-family:var(--display);font-size:18px;font-weight:600;cursor:pointer}
+
+/* Table */
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.handno{font-family:var(--display);font-size:22px;font-weight:800}
+.wildbadge{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--brass);color:var(--brass);border-radius:999px;padding:4px 10px;font-weight:700;font-size:13px}
+.players{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px}
+.chip{flex:0 0 auto;min-width:104px;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:rgba(0,0,0,.2)}
+.chip.turn{border-color:var(--brass);box-shadow:0 0 0 2px rgba(217,170,75,.35) inset}
+.chip .nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+.chip .meta{font-size:12px;color:var(--muted);display:flex;gap:6px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.tag{font-size:10px;font-weight:800;letter-spacing:.04em;padding:1px 5px;border-radius:4px;background:rgba(244,237,220,.14);color:var(--ink)}
+.tag.d{background:var(--ink);color:var(--felt-deep)}
+.prows{display:grid;gap:8px;margin:12px 0}
+.prow{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:rgba(0,0,0,.2)}
+.prow.turn{border-color:var(--brass);box-shadow:0 0 0 2px rgba(217,170,75,.3) inset}
+.prow-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.prow .nm{font-weight:700}
+.prow .meta{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.prow .meldrow{margin-top:8px}
+.turnmark{margin-left:auto;font-size:12px;font-weight:800;color:var(--brass)}
+.status{font-weight:600;padding:8px 12px;border-radius:10px;background:rgba(0,0,0,.25);margin-bottom:10px}
+.status.mine{background:rgba(217,170,75,.18);color:#f6d68e}
+.piles{display:flex;gap:18px;justify-content:center;align-items:flex-end;margin:4px 0 10px}
+.pile{display:grid;justify-items:center;gap:6px;font-size:12px;color:var(--muted);background:none;border:0;padding:0}
+.pile .card{--cw:56px}
+.pile.can .card{box-shadow:0 0 0 3px var(--brass),0 6px 16px rgba(0,0,0,.4);animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.pile.can .card{animation:none}}
+.card.back{width:var(--cw);height:calc(var(--cw)*1.4);border-radius:8px;background:repeating-linear-gradient(45deg,#7c1d1a 0 6px,#9a2a24 6px 12px);border:3px solid var(--card)}
+.empty{width:64px;height:90px;border-radius:8px;border:2px dashed var(--line)}
+.section-h{display:flex;justify-content:space-between;align-items:baseline;margin:6px 0 8px}
+.section-h h3{font-size:17px}
+.melds{display:grid;gap:10px;margin-bottom:14px}
+.owner{border:1px solid var(--line);border-radius:12px;padding:10px;background:rgba(0,0,0,.14)}
+.owner h4{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--muted)}
+.meldrow{display:flex;flex-wrap:wrap;gap:10px}
+.meldcards{display:flex}
+.meldacts{display:flex;flex-direction:column;gap:6px;margin-left:8px}
+.meldacts .add{margin-left:0}
+.meld{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 8px 6px 20px;border-radius:10px;border:1px solid transparent;background:rgba(244,237,220,.05)}
+.meld .card{--cw:36px;margin-left:-14px;font-size:11px}
+.meld.target{border-color:var(--brass);background:rgba(217,170,75,.14)}
+.meld .add{margin-left:8px}
+.log{font-size:13px;color:var(--muted);margin-bottom:12px}
+.log div{padding:2px 0;border-bottom:1px solid rgba(244,237,220,.06)}
+
+/* Cards */
+.card{--cw:54px;width:var(--cw);height:calc(var(--cw)*1.4);flex:0 0 auto;background:var(--card);color:var(--black);border-radius:8px;border:1px solid #d8d0bd;position:relative;font-family:var(--display);font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.35);padding:0;display:block;transition:transform .12s ease}
+.card.red{color:var(--red)}
+.card .tl{position:absolute;top:3px;left:4px;font-size:calc(var(--cw)*.28);line-height:.95;text-align:center}
+.card .tl small{display:block;font-size:.85em}
+.card .mid{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--cw)*.5);padding-top:calc(var(--cw)*.15)}
+.card.wild{box-shadow:0 0 0 2px var(--brass),0 2px 6px rgba(0,0,0,.35)}
+.card.wild::after{content:"WILD";position:absolute;bottom:2px;left:0;right:0;text-align:center;font-family:var(--body);font-size:calc(var(--cw)*.15);font-weight:800;letter-spacing:.05em;color:#9a6c12}
+.card.joker{color:#5b2a86}
+.card.joker .mid{font-size:calc(var(--cw)*.55)}
+.card.sel{transform:translateY(-12px);box-shadow:0 0 0 3px #59b3ff,0 8px 14px rgba(0,0,0,.4)}
+.card.fresh{outline:2px dashed #59b3ff;outline-offset:2px}
+
+/* Hand dock */
+.dock{position:sticky;bottom:0;margin:0 -16px;padding:10px 16px calc(16px + env(safe-area-inset-bottom));background:var(--felt-deep);border-top:1px solid var(--line);box-shadow:0 -10px 24px rgba(0,0,0,.35)}
+.dock-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
+.hand{display:flex;flex-wrap:wrap;gap:5px;padding-top:10px;max-height:34vh;overflow-y:auto}
+.hand .card{--cw:46px}
+.dock .status{margin:0 0 8px;padding:7px 10px;font-size:14px}
+.dock-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dock-top .piles{margin:0;gap:10px}
+.dock-top .pile .card{--cw:44px}
+.dock-top .pile .card.back{--cw:44px}
+.dock-top .pile span{font-size:11px}
+.dock-info{display:grid;justify-items:end;gap:4px;text-align:right}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.actions .btn{flex:1 1 auto}
+.hint{font-size:13px;color:var(--muted);margin-top:8px}
+
+/* Overlays */
+.sheet{position:fixed;inset:0;background:rgba(4,14,10,.7);display:grid;place-items:end center;z-index:20;padding:12px}
+.sheet .panel{width:100%;max-width:640px;max-height:88vh;overflow:auto;background:#10301f;border-color:rgba(244,237,220,.2)}
+table.scores{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+table.scores th,table.scores td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.scores th:first-child,table.scores td:first-child{text-align:left}
+table.scores tr.cur td{background:rgba(217,170,75,.12)}
+table.scores tfoot td{font-weight:800;font-size:15px;border-top:2px solid var(--brass)}
+.x{color:var(--brass);font-weight:800}
+.scorewrap{overflow-x:auto}
+.result{display:grid;gap:8px;margin:12px 0}
+.result .r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.2)}
+.result .r .mini{display:flex;flex-wrap:wrap;gap:2px;margin-top:4px}
+.result .r .mini .card{--cw:26px;font-size:9px}
+.result .pts{font-family:var(--display);font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
+.coach{border:1px solid rgba(89,179,255,.45);background:rgba(89,179,255,.1);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+.coach ul{margin:6px 0 0;padding-left:18px}.coach li{margin:3px 0}
+.coach.warn{border-color:var(--brass);background:rgba(217,170,75,.16)}
+.coach p{margin:6px 0 8px}
+.lesson{border:1px solid var(--brass);background:rgba(217,170,75,.12);border-radius:12px;padding:12px;margin-bottom:12px}
+.lesson p{margin:6px 0 10px;font-size:14px}
+.whylist{margin:0;padding-left:20px}.whylist li{margin:6px 0}
+select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--ink);font:inherit}
+textarea{min-height:120px;resize:vertical}
+select option{color:#111}
+.footer{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;font-size:13px;color:var(--muted);padding:24px 0 32px}
+.footer a{color:var(--muted)}
+.rankbadge{display:inline-flex;align-items:center;gap:6px;background:var(--brass);color:#2a1d05;font-weight:800;border-radius:999px;padding:4px 12px;font-size:14px}
+.statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:rgba(0,0,0,.2);border-radius:10px;padding:10px;text-align:center}
+.stat b{display:block;font-family:var(--display);font-size:22px;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+.lb{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.lb td{padding:8px 4px;border-bottom:1px solid var(--line)}
+.lb td:last-child,.lb td:nth-child(3){text-align:right}
+.lb tr.me td{color:var(--brass);font-weight:700}
+.bubbles{position:fixed;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:grid;gap:6px;z-index:40;pointer-events:none;width:max-content;max-width:90vw}
+.bubble{background:#f4eddc;color:#1c1c1f;border-radius:16px;padding:8px 14px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.35);animation:pop .2s ease-out}
+@keyframes pop{from{transform:scale(.85);opacity:0}}
+@media (prefers-reduced-motion:reduce){.bubble{animation:none}}
+.reactbar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.msg{border:1px solid var(--line);border-radius:12px;padding:12px;background:rgba(0,0,0,.18)}
+.msg.new{border-color:var(--brass)}
+.danger{background:#8c1d18;color:#fff;border-color:transparent}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2a1d05;color:#f6d68e;border:1px solid var(--brass);padding:10px 14px;border-radius:10px;font-weight:600;z-index:30;max-width:90vw;text-align:center}
+.linkbtn{background:none;border:0;color:var(--brass);font-weight:600;padding:4px 0;text-decoration:underline}
+.gbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:#fff;color:#1f1f1f;border:0;border-radius:10px;padding:12px;font-weight:700}
+.linkbtn{background:none;border:0;color:var(--brass);font-weight:600;padding:4px 0;text-decoration:underline}
+.field{display:grid;gap:6px;margin-bottom:10px}
+.banner{font-family:var(--display);font-size:26px;font-weight:800;color:var(--brass)}
+@media (max-width:420px){.logo{font-size:38px}.card{--cw:48px}.pile .card{--cw:58px}}
+</style>
+</head>
+<body>
+<div id="app" class="wrap"><p class="muted">Shuffling…</p></div>
+<div id="toast" class="toast" hidden></div>
+<script src="/__/firebase/10.12.2/firebase-app-compat.js"></script>
+<script src="/__/firebase/10.12.2/firebase-auth-compat.js"></script>
+<script src="/__/firebase/10.12.2/firebase-firestore-compat.js"></script>
+<script src="/__/firebase/init.js"></script>
+<script>
+/*LOGIC*/
+</script>
+<script>
+(function(){
+const app = document.getElementById('app');
+const toastEl = document.getElementById('toast');
+let db = null, U = null, me = null, canWrite = true, mode = 'loading', loadNote = '';
+let games = [], gamesLoaded = false, G = null, gameMissing = false, seats = [], gameId = null;
+let unsubGame = null, unsubSeats = null;
+let sel = new Set(), sortMode = lsGet('gen13-sort') || 'suit', busy = false, showScores = false, showAllLog = false;
+let nick = lsGet('gen13-nick') || '', newName = '';
+let solo = false, soloSetup = { bots: 2, level: 'medium', coach: true }, botTimer = null, botRev = -1;
+let whyFor = null, pendingWarn = null, hideCoach = false, coachCache = { key: '', data: null }, botLevelPick = 'medium', confirmQuit = false;
+const names = {};
+let toastTimer = null;
+
+function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+function lsSet(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+function toast(msg){ toastEl.textContent = msg; toastEl.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.hidden = true, 3600); }
+function E(msg){ const e = new Error(msg); e.user = true; return e; }
+
+function nameOf(uid){
+  if (G && G.nicks && G.nicks[uid]) return G.nicks[uid];
+  const s = seats.find(x => x.uid === uid); if (s && s.nick) return s.nick;
+  return names[uid] || 'Player';
+}
+async function resolveNames(ids){
+  if (!U || !U.profiles) return;
+  const need = ids.filter(id => id && !(id in names));
+  if (!need.length) return;
+  need.forEach(id => names[id] = '');
+  try { const ps = await U.profiles(need); need.forEach(id => { names[id] = (ps && ps[id] && ps[id].name) || ''; }); render(); } catch(e){}
+}
+
+/* ---------- boot ---------- */
+const ADMIN_EMAIL = 'duke.v.potter@gmail.com';
+const OWNER = 'Apotheosis LLC';
+const REACTIONS = ['Nice play!', 'Good game!', 'Your turn!', 'Ouch!', 'Lucky draw!', 'Well played', 'Hurry up!', 'Uh oh…', 'Ha!', 'Thanks!'];
+const BOT_RATING = { easy: 900, medium: 1100, hard: 1250 };
+function rankFor(r){ return r >= 1250 ? 'Legend' : r >= 1150 ? 'Gin Master' : r >= 1050 ? 'Card Shark' : r >= 950 ? 'Regular' : 'Rookie'; }
+let myProfile = null, leaders = [], unsubLeaders = null, unsubProfile = null, page = '', contactTopic = 'Question', contactText = '', contactSent = false;
+let inbox = [], unsubInbox = null, deleteStep = 0, reauthPw = '', ageMonth = '', ageYear = '', showReact = false, reactCooldown = 0, unsubReactions = null, seenReactions = new Set(), bubbles = [], recorded = new Set();
+let authUser = null, authMode = 'signin', authEmail = '', authPw = '', authName = '', famCode = '', appStarted = false, unsubGames = null;
+let installEvt = null, wasMyTurn = false;
+const SITE = 'https://gin-xiii.firebaseapp.com';
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+function haptic(kind){
+  try {
+    const H = NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
+    if (H){ kind === 'turn' ? H.notification({ type: 'SUCCESS' }) : H.impact({ style: 'LIGHT' }); return; }
+    if (kind === 'turn' && navigator.vibrate) navigator.vibrate([120, 60, 120]);
+  } catch(e){}
+}
+/* In the phone app, Firebase's setup comes from our site at startup and is kept for offline use. */
+async function nativeFirebaseInit(){
+  if (!NATIVE || (window.firebase && firebase.apps && firebase.apps.length)) return;
+  let cfg = null;
+  try { const r = await fetch(SITE + '/__/firebase/init.json', { cache: 'no-store' }); if (r.ok){ cfg = await r.json(); lsSet('gin13-fbcfg', JSON.stringify(cfg)); } } catch(e){}
+  if (!cfg){ try { cfg = JSON.parse(lsGet('gin13-fbcfg') || 'null'); } catch(e){} }
+  if (cfg && window.firebase) firebase.initializeApp(cfg);
+}
+const standalone = NATIVE || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; render(); });
+function authMsg(e){
+  const c = (e && e.code) || '';
+  if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return '';
+  if (c === 'auth/invalid-credential' || c === 'auth/wrong-password' || c === 'auth/user-not-found' || c === 'auth/invalid-login-credentials') return "That email and password don't match. Try again or reset your password.";
+  if (c === 'auth/email-already-in-use') return 'That email already has an account. Tap "I already have an account" to sign in.';
+  if (c === 'auth/weak-password') return 'Use a password with at least 6 characters.';
+  if (c === 'auth/invalid-email') return "That email address doesn't look right.";
+  if (c === 'auth/too-many-requests') return 'Too many tries. Wait a few minutes and try again.';
+  if (c === 'auth/network-request-failed') return "Couldn't reach the internet. Check your connection.";
+  return "Sign-in didn't work. Try again.";
+}
+async function init(){
+  await nativeFirebaseInit();
+  if (!window.firebase || !firebase.apps || !firebase.apps.length){ mode = 'nodb'; render(); return; }
+  try { firebase.firestore().settings({ ignoreUndefinedProperties: true, experimentalAutoDetectLongPolling: true, merge: true }); } catch(e){}
+  db = firebase.firestore();
+  if (!NATIVE && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if (NATIVE){ try { await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch(e){} }
+  firebase.auth().getRedirectResult().catch(e => { authErr(authMsg(e)); });
+  firebase.auth().onAuthStateChanged(async u => {
+    authUser = u; me = u ? u.uid : null;
+    if (!u){ mode = lsGet('gin13-age') === 'blocked' ? 'blocked' : lsGet('gin13-age') === 'ok' ? 'signin' : 'age'; stopApp(); render(); return; }
+    if (lsGet('gin13-age') === 'blocked'){ await wipeAccount(true); return; }
+    if (!nick && u.displayName){ nick = u.displayName.split(' ')[0]; lsSet('gen13-nick', nick); }
+    mode = 'checking'; render();
+    let member = false, memberData = null;
+    try { const m = await db.doc('members/' + u.uid).get(); member = m.exists; memberData = m.data(); } catch(e){}
+    if (member && !(memberData && memberData.age13) && lsGet('gin13-age') !== 'ok'){ mode = 'age'; render(); return; }
+    if (member && !(memberData && memberData.age13)){ try { await db.doc('members/' + u.uid).set(Object.assign({}, memberData, { age13: true }), { merge: true }); } catch(e){} }
+    if (member){ mode = 'ready'; startApp(); } else mode = lsGet('gin13-age') === 'ok' ? 'code' : 'age';
+    render();
+  });
+}
+let authError = '';
+function authErr(m){ authError = m; render(); }
+function startApp(){
+  if (appStarted) return; appStarted = true;
+  const timer = setTimeout(() => { if (!gamesLoaded){ loadNote = "The game server isn't answering yet. Check your connection."; render(); } }, 10000);
+  unsubGames = db.collection('games').orderBy('created','desc').limit(30).onSnapshot(s => {
+    games = s.docs.map(d => d.data()); gamesLoaded = true; if (!s.metadata.fromCache){ clearTimeout(timer); loadNote = ''; } render();
+  }, err => { clearTimeout(timer); gamesLoaded = true; loadNote = "Couldn't load games. Close and reopen the app to try again."; render(); });
+  window.addEventListener('hashchange', route);
+  ensureProfile();
+  unsubLeaders = db.collection('profiles').orderBy('rating', 'desc').limit(50).onSnapshot(s => { leaders = s.docs.map(d => Object.assign({ uid: d.id }, d.data())); render(); }, () => {});
+  if (isAdmin()) unsubInbox = db.collection('contact').orderBy('at', 'desc').limit(100).onSnapshot(s => { inbox = s.docs.map(d => Object.assign({ id: d.id }, d.data())); render(); }, () => {});
+  route();
+}
+function isAdmin(){ return !!(authUser && authUser.email && authUser.email.toLowerCase() === ADMIN_EMAIL); }
+async function ensureProfile(){
+  if (!me) return;
+  const ref = db.doc('profiles/' + me);
+  if (unsubProfile) unsubProfile();
+  unsubProfile = ref.onSnapshot(async s => {
+    if (!s.exists){
+      if (wiping) return;
+      try { await ref.set({ name: (nick || 'Player').slice(0, 20), rating: 1000, games: 0, wins: 0, losses: 0, outs: 0, doubles: 0, points: 0, best: null, recorded: [], history: [], created: Date.now() }); } catch(e){}
+      return;
+    }
+    myProfile = s.data(); render();
+  }, () => {});
+}
+/* After a family game ends, each player's phone updates its own profile once. */
+async function recordFinished(){
+  if (!G || solo || G.status !== 'finished' || !me || !G.players.includes(me) || recorded.has(G.id)) return;
+  recorded.add(G.id);
+  const ref = db.doc('profiles/' + me);
+  const tot = u => (G.scores[u] || []).reduce((a, b) => a + b, 0);
+  const mine = tot(me);
+  const ratingOf = u => isBotU(u) ? BOT_RATING[G.bots[u]] || 1100 : ((G.ratings && G.ratings[u]) || 1000);
+  try {
+    await db.runTransaction(async tx => {
+      const snap = await tx.get(ref);
+      const p = snap.exists ? snap.data() : { name: nick || 'Player', rating: 1000, games: 0, wins: 0, losses: 0, outs: 0, doubles: 0, points: 0, best: null, recorded: [], history: [] };
+      if ((p.recorded || []).includes(G.id)) return;
+      const R = (G.ratings && G.ratings[me]) || p.rating || 1000;
+      const opp = G.players.filter(u => u !== me);
+      const K = 32 / Math.max(1, opp.length) * (p.games < 5 ? 2 : 1);
+      let delta = 0;
+      opp.forEach(u => { const Ro = ratingOf(u); const E = 1 / (1 + Math.pow(10, (Ro - R) / 400)); const S = mine < tot(u) ? 1 : mine === tot(u) ? 0.5 : 0; delta += K * (S - E); });
+      const won = mine === Math.min(...G.players.map(tot));
+      const sc = G.scores[me] || [];
+      const next = Object.assign({}, p, {
+        name: (nick || p.name || 'Player').slice(0, 20),
+        rating: Math.round((p.rating || 1000) + delta),
+        games: (p.games || 0) + 1, wins: (p.wins || 0) + (won ? 1 : 0), losses: (p.losses || 0) + (won ? 0 : 1),
+        outs: (p.outs || 0) + sc.filter(v => v < 0).length, doubles: (p.doubles || 0) + sc.filter(v => v === -20).length,
+        points: (p.points || 0) + mine, best: p.best == null ? mine : Math.min(p.best, mine),
+        recorded: (p.recorded || []).concat(G.id).slice(-60),
+        history: (p.history || []).concat({ game: G.id, rating: Math.round((p.rating || 1000) + delta), at: Date.now() }).slice(-20)
+      });
+      tx.set(ref, next);
+    });
+  } catch(e){ recorded.delete(G.id); }
+}
+function recordSolo(){
+  if (!solo || !G || G.status !== 'finished' || G.statsRecorded) return;
+  const tot = u => (G.scores[u] || []).reduce((a, b) => a + b, 0);
+  const you = soloMe(); const won = tot(you) === Math.min(...G.players.map(tot));
+  const lvl = (G.soloCfg && G.soloCfg.level) || 'medium';
+  let st = {}; try { st = JSON.parse(lsGet('gin13-vscpu') || '{}'); } catch(e){}
+  st[lvl] = st[lvl] || { w: 0, l: 0 }; st[lvl][won ? 'w' : 'l']++;
+  lsSet('gin13-vscpu', JSON.stringify(st)); G.statsRecorded = true; saveSolo();
+}
+function stopApp(){
+  if (unsubGames) unsubGames(); unsubGames = null; appStarted = false; games = []; gamesLoaded = false;
+  [unsubLeaders, unsubProfile, unsubInbox].forEach(f => f && f()); unsubLeaders = unsubProfile = unsubInbox = null; myProfile = null; leaders = []; inbox = [];
+  window.removeEventListener('hashchange', route);
+  if (gameId) closeGame();
+}
+const auth = {
+  async google(){
+    authError = '';
+    const p = new firebase.auth.GoogleAuthProvider();
+    p.setCustomParameters({ prompt: 'select_account' });
+    try {
+      if (standalone) await firebase.auth().signInWithRedirect(p);
+      else await firebase.auth().signInWithPopup(p);
+    } catch(e){
+      if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) { try { await firebase.auth().signInWithRedirect(p); } catch(e2){ authErr(authMsg(e2)); } }
+      else authErr(authMsg(e));
+    }
+  },
+  async email(){
+    authError = '';
+    const email = authEmail.trim(), pw = authPw;
+    if (!email || !pw) return authErr('Enter your email and password.');
+    busy = true; render();
+    try {
+      if (authMode === 'create'){
+        if (!authName.trim()) { busy = false; return authErr('Enter the name your family knows you by.'); }
+        const cred = await firebase.auth().createUserWithEmailAndPassword(email, pw);
+        await cred.user.updateProfile({ displayName: authName.trim() });
+        nick = authName.trim().split(' ')[0]; lsSet('gen13-nick', nick);
+      } else {
+        await firebase.auth().signInWithEmailAndPassword(email, pw);
+      }
+      authPw = '';
+    } catch(e){ authError = authMsg(e); }
+    busy = false; render();
+  },
+  async reset(){
+    const email = authEmail.trim();
+    if (!email) return authErr('Type your email above first, then tap Forgot password.');
+    try { await firebase.auth().sendPasswordResetEmail(email); authError = ''; toast('Check your email for a link to reset your password.'); }
+    catch(e){ authErr(authMsg(e)); }
+  },
+  async code(){
+    const code = famCode.trim().toUpperCase();
+    if (!code) return authErr('Enter the family code.');
+    if (!nick.trim()) return authErr('Enter the name your family knows you by.');
+    busy = true; authError = ''; render();
+    try {
+      await db.doc('members/' + me).set({ code, name: nick.trim().slice(0, 20), joined: Date.now(), age13: true });
+      lsSet('gen13-nick', nick.trim());
+      mode = 'ready'; startApp();
+    } catch(e){ authError = (e && e.code === 'permission-denied') ? "That family code isn't right. Ask Duke for it." : "Couldn't check the code. Check your connection."; }
+    busy = false; render();
+  },
+  async out(){ await firebase.auth().signOut(); location.hash = ''; },
+  age(){
+    const m = Number(ageMonth), y = Number(ageYear);
+    if (!m || !y) return authErr('Choose your birth month and year.');
+    const now = new Date();
+    let age = now.getFullYear() - y; if (now.getMonth() + 1 < m) age--;
+    authError = '';
+    if (age < 13){
+      lsSet('gin13-age', 'blocked');
+      if (authUser) wipeAccount(true); else { mode = 'blocked'; render(); }
+      return;
+    }
+    lsSet('gin13-age', 'ok');
+    if (authUser){
+      db.doc('members/' + me).get().then(async m2 => {
+        if (m2.exists){ try { await db.doc('members/' + me).set(Object.assign({}, m2.data(), { age13: true })); } catch(e){} mode = 'ready'; startApp(); }
+        else mode = 'code';
+        render();
+      });
+    } else { mode = 'signin'; render(); }
+  },
+  async contact(){
+    const text = contactText.trim();
+    if (text.length < 5) return toast('Type a little more so we know how to help.');
+    busy = true; render();
+    try {
+      await db.collection('contact').add({ uid: me, name: (nick || '').slice(0, 20), email: (authUser && authUser.email) || '', topic: contactTopic, text: text.slice(0, 2000), at: Date.now(), status: 'new' });
+      contactText = ''; contactSent = true;
+    } catch(e){ toast("Couldn't send it. Check your connection and try again."); }
+    busy = false; render();
+  },
+  async msgDone(id){ try { await db.doc('contact/' + id).set({ status: 'done' }, { merge: true }); } catch(e){ toast("Couldn't update it."); } },
+  async msgDelete(id){ try { await db.doc('contact/' + id).delete(); } catch(e){ toast("Couldn't delete it."); } },
+  async rename(){
+    const n = nick.trim().slice(0, 20);
+    if (!n) return toast('Type a name first.');
+    lsSet('gen13-nick', n);
+    try { await db.doc('profiles/' + me).set({ name: n }, { merge: true }); toast('Name saved.'); } catch(e){ toast("Couldn't save your name."); }
+  },
+  async reauth(kind){
+    const u = firebase.auth().currentUser; if (!u) return;
+    try {
+      if (kind === 'google') await u.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
+      else await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, reauthPw));
+      reauthPw = ''; deleteStep = 3; render();
+      await wipeAccount(false);
+    } catch(e){ toast(e && e.code === 'auth/popup-closed-by-user' ? 'Sign-in was closed.' : "That didn't work. Try again."); }
+  },
+  deleteAccount(){
+    if (deleteStep === 0){ deleteStep = 1; render(); return; }
+    const u = firebase.auth().currentUser; if (!u) return;
+    const last = Date.parse(u.metadata && u.metadata.lastSignInTime) || 0;
+    if (Date.now() - last > 4 * 60 * 1000){ deleteStep = 2; render(); return; }
+    deleteStep = 3; render(); wipeAccount(false);
+  }
+};
+/* Deletes the player's profile, membership and table seats, removes their name from shared games, then the sign-in account itself. */
+let wiping = false;
+async function wipeAccount(underage){
+  const u = firebase.auth().currentUser;
+  wiping = true;
+  const myGames = games.slice();
+  [unsubProfile, unsubLeaders, unsubInbox].forEach(f => f && f()); unsubProfile = unsubLeaders = unsubInbox = null;
+  if (u){
+    const uid = u.uid;
+    try {
+      const gs = await db.collection('games').where('players', 'array-contains', uid).get();
+      for (const d of gs.docs){
+        try { await db.runTransaction(async tx => { const s2 = await tx.get(d.ref); if (!s2.exists) return; const g = s2.data(); g.nicks = Object.assign({}, g.nicks, { [uid]: 'Former player' }); tx.set(d.ref, g); }); } catch(e){}
+      }
+    } catch(e){}
+    for (const g of myGames){ try { await db.doc(`games/${g.id}/seats/${uid}`).delete(); } catch(e){} }
+    try { await db.doc('profiles/' + uid).delete(); } catch(e){}
+    try { await db.doc('members/' + uid).delete(); } catch(e){}
+    try { await u.delete(); } catch(e){ try { await firebase.auth().signOut(); } catch(e2){} }
+  }
+  ['gin13-solo', 'gen13-nick', 'gin13-vscpu', 'gen13-sort'].forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
+  nick = ''; G = null; deleteStep = 0; wiping = false; myProfile = null;
+  mode = underage ? 'blocked' : 'deleted'; location.hash = ''; render();
+}
+function route(){
+  const m = location.hash.match(/^#game-([a-z0-9]+)$/);
+  const pages = ['#profile', '#contact', '#inbox', '#account'];
+  page = pages.includes(location.hash) ? location.hash.slice(1) : '';
+  if (page === 'inbox' && !isAdmin()) page = '';
+  if (page){ closeGame(); page = location.hash.slice(1); deleteStep = 0; contactSent = false; render(); return; }
+  if (location.hash === '#solo') openSolo();
+  else if (m && db) openGame(m[1]); else closeGame();
+}
+function loadSolo(){ try { const t = lsGet('gin13-solo'); return t ? JSON.parse(t) : null; } catch(e){ return null; } }
+function saveSolo(){ try { if (G) localStorage.setItem('gin13-solo', JSON.stringify(G)); } catch(e){} }
+function openSolo(){
+  if (solo && gameId === 'solo') return;
+  closeGame(); solo = true; gameId = 'solo'; sel.clear();
+  G = loadSolo();
+  if (G && G.players && !G.players.includes(soloMe())) G = null;
+  render(); scheduleBots();
+}
+function soloMe(){ return me || 'you'; }
+function openGame(id){
+  if (gameId === id && !solo) return;
+  closeGame(); gameId = id; G = null; gameMissing = false; seats = []; sel.clear();
+  unsubGame = db.doc('games/' + id).onSnapshot(s => {
+    G = s.exists ? s.data() : null;
+    gameMissing = !s.exists && !s.metadata.fromCache;
+    if (G && G.players) resolveNames(G.players);
+    pruneSel(); turnAlert(); render(); scheduleBots(); recordFinished();
+  }, err => { gameMissing = true; render(); });
+  seenReactions = new Set(); const openedAt = Date.now();
+  unsubReactions = db.collection('games/' + id + '/reactions').orderBy('at', 'desc').limit(6).onSnapshot(s => {
+    s.docs.forEach(d => { if (seenReactions.has(d.id)) return; seenReactions.add(d.id); const r = d.data(); if (r.at > openedAt - 5000) showBubble(r.uid, r.text); });
+  }, () => {});
+  unsubSeats = db.collection('games/' + id + '/seats').onSnapshot(s => {
+    seats = s.docs.map(d => d.data()).sort((a,b) => a.joinedAt - b.joinedAt);
+    resolveNames(seats.map(x => x.uid)); render();
+  }, () => {});
+  render();
+}
+function turnAlert(){
+  const mine = !!(G && G.status === 'playing' && G.players && G.players[G.turn] === me);
+  if (mine && !wasMyTurn) haptic('turn');
+  document.title = mine ? 'Your turn · Gin XIII' : 'Gin XIII';
+  wasMyTurn = mine;
+}
+function closeGame(){
+  if (unsubGame) unsubGame(); if (unsubSeats) unsubSeats(); if (unsubReactions) unsubReactions(); unsubReactions = null; showReact = false;
+  unsubGame = unsubSeats = null; gameId = null; G = null; seats = []; showScores = false; solo = false;
+  clearTimeout(botTimer); botTimer = null; whyFor = null; pendingWarn = null; confirmQuit = false; render();
+}
+function pruneSel(){
+  if (!G || !G.hands || !me || !G.hands[me]) { sel.clear(); return; }
+  const h = new Set(G.hands[me]); [...sel].forEach(c => { if (!h.has(c)) sel.delete(c); });
+}
+
+/* ---------- writes ---------- */
+async function commit(mut, opts = {}){
+  if (busy || !G) return false;
+  busy = true; if (!opts.quiet) render();
+  let ok = false;
+  try {
+    if (solo){
+      const next = JSON.parse(JSON.stringify(G));
+      if (mut(next) !== false){ next.rev = (G.rev || 0) + 1; next.updated = Date.now(); G = next; saveSolo(); ok = true; }
+    } else if (db.runTransaction){
+      const ref = db.doc('games/' + gameId);
+      await db.runTransaction(async tx => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) throw E('This game was deleted.');
+        const cur = snap.data();
+        const next = JSON.parse(JSON.stringify(cur));
+        if (mut(next) === false) return;
+        next.rev = (cur.rev || 0) + 1; next.updated = Date.now();
+        tx.set(ref, next); ok = true;
+      });
+    } else {
+      const next = JSON.parse(JSON.stringify(G));
+      if (mut(next) !== false){ next.rev = (G.rev || 0) + 1; next.updated = Date.now(); await db.doc('games/' + gameId).set(next); ok = true; }
+    }
+    if (ok && !opts.keepSel) sel.clear();
+  } catch(e){
+    if (opts.quiet){ busy = false; return false; }
+    if (e && e.user) toast(e.message);
+    else if (e && e.code === 'permission-denied') toast("That move wasn't allowed. Refresh and try again.");
+    else toast("That move didn't save. Check your connection and try again.");
+  }
+  busy = false;
+  if (solo){ pruneSel(); if (typeof turnAlert === 'function') turnAlert(); recordSolo(); }
+  render(); scheduleBots();
+  return ok;
+}
+/* Computer players: in solo games this phone plays them; at family tables the host's phone does,
+   with other players' phones stepping in after a pause if the host is away. A transaction keeps a move from happening twice. */
+function showBubble(uid, text){
+  const id = Math.random().toString(36).slice(2);
+  bubbles.push({ id, text: `${nameOf(uid)}: ${text}` }); bubbles = bubbles.slice(-3); render();
+  setTimeout(() => { bubbles = bubbles.filter(b => b.id !== id); render(); }, 4200);
+}
+function isBotU(u){ return !!(G && G.bots && G.bots[u]); }
+function scheduleBots(){
+  if (!G || G.status !== 'playing' || !G.players) return;
+  const u = G.players[G.turn];
+  if (!isBotU(u)) return;
+  if (botTimer && botRev === G.rev) return;
+  clearTimeout(botTimer); botRev = G.rev;
+  let delay = 900 + Math.floor(Math.random() * 500);
+  if (!solo){
+    const humans = G.players.filter(p => !isBotU(p));
+    const order = [G.hostId, ...humans.filter(h => h !== G.hostId)];
+    const idx = order.indexOf(me);
+    if (idx < 0) return;
+    delay = 1200 + idx * 4000;
+  }
+  const rev = G.rev;
+  botTimer = setTimeout(async () => {
+    botTimer = null;
+    if (!G || (G.rev || 0) !== (rev || 0)) { scheduleBots(); return; }
+    if (busy){ botRev = -1; setTimeout(scheduleBots, 400); return; }
+    await commit(n => {
+      if (n.status !== 'playing' || n.players[n.turn] !== u || (n.rev || 0) !== (rev || 0)) return false;
+      Bot.takeTurn(n, u, LEVELS[n.bots[u]] || 2);
+    }, { quiet: true, keepSel: true });
+  }, delay);
+}
+function addLog(n, text){ Eng.log(n, text); }
+function dealInto(n, handNo, dealer){ Eng.deal(n, handNo, dealer); }
+
+const act = {
+  async create(){
+    if (!me) return toast('Sign in to Claude to start a game.');
+    const id = 'g' + Date.now().toString(36) + randInt(1296).toString(36);
+    const name = (newName.trim() || `${nick || 'Family'}'s table`).slice(0, 40);
+    busy = true; render();
+    try {
+      await db.doc('games/' + id).set({ id, name, hostId: me, created: Date.now(), status: 'lobby', rev: 0 });
+      await db.doc(`games/${id}/seats/${me}`).set({ uid: me, nick: (nick || '').slice(0, 20), joinedAt: Date.now() });
+      newName = ''; location.hash = 'game-' + id;
+    } catch(e){ toast(e && e.code === 'quota_exceeded' ? 'Too many saved games. Delete a finished one first.' : "Couldn't create the game. Try again."); }
+    busy = false; render();
+  },
+  async join(){
+    if (!nick.trim()) return toast('Type the name your family knows you by first.');
+    busy = true; render();
+    try { await db.doc(`games/${gameId}/seats/${me}`).set({ uid: me, nick: nick.trim().slice(0, 20), joinedAt: Date.now() }); }
+    catch(e){ toast("Couldn't join. Check your connection and try again."); }
+    busy = false; render();
+  },
+  async leave(){ busy = true; render(); try { await db.doc(`games/${gameId}/seats/${me}`).delete(); } catch(e){} busy = false; render(); },
+  async start(){
+    const ratings = {};
+    for (const st of seats){ if (st.bot) continue; try { const pr = await db.doc('profiles/' + st.uid).get(); ratings[st.uid] = (pr.exists && pr.data().rating) || 1000; } catch(e){ ratings[st.uid] = 1000; } }
+    commit(n => {
+      n.ratings = ratings;
+      if (n.status !== 'lobby') return false;
+      if (n.hostId !== me) throw E('Only the person who made the game can start it.');
+      if (seats.length < 2) throw E('You need at least 2 players. Add a computer player if no one else is around.');
+      if (seats.length > 12) throw E('Gin XIII supports up to 12 players.');
+      n.players = seats.map(s => s.uid);
+      n.nicks = {}; seats.forEach(s => n.nicks[s.uid] = s.nick || names[s.uid] || 'Player');
+      n.bots = {}; seats.forEach(s => { if (s.bot) n.bots[s.uid] = s.bot; });
+      n.decks = n.players.length > 6 ? 2 : 1;
+      n.scores = {}; n.players.forEach(u => n.scores[u] = []);
+      n.log = [`Game on with ${n.players.length} players${n.decks === 2 ? ' and two decks' : ''}.`];
+      dealInto(n, 0, randInt(n.players.length));
+    });
+  },
+  draw(src){ commit(n => { Eng.draw(n, me, src); }); },
+  lay(type, lo){ const cards = [...sel]; commit(n => { Eng.lay(n, me, cards, type, lo); }); },
+  add(meldId, lo){ const cards = [...sel]; commit(n => { Eng.add(n, me, meldId, cards, lo); }); },
+  swap(meldId){
+    const cards = [...sel];
+    if (cards.length !== 1) return toast("Pick the one card that takes the wild's place.");
+    commit(n => { Eng.swap(n, me, meldId, cards[0]); }, { keepSel: false });
+  },
+  discard(force){
+    const cards = [...sel];
+    if (cards.length !== 1) return toast('Pick exactly one card to discard.');
+    if (!force && G && G.coach && G.hands[me] && G.hands[me].length > 1){
+      const dg = Bot.danger(G, me, cards[0]);
+      if (dg.d >= 5){ pendingWarn = { card: cards[0], reasons: dg.reasons, next: dg.next }; render(); return; }
+    }
+    pendingWarn = null;
+    commit(n => { Eng.discard(n, me, cards[0]); });
+  },
+  next(){
+    commit(n => {
+      if (n.status !== 'handover') return false;
+      const nd = (n.dealer + 1) % n.players.length;
+      const dealerIsBot = !!(n.bots && n.bots[n.players[nd]]);
+      if (me !== n.players[nd] && me !== n.hostId && !(dealerIsBot && n.players.includes(me)) && !n.solo) throw E(`${nameOf(n.players[nd])} deals next.`);
+      Eng.nextHand(n);
+    });
+  },
+  async invite(){
+    const link = (/^https?:/.test(location.origin) ? location.origin : SITE) + '/#game-' + gameId;
+    const text = `Join my Gin XIII table "${G ? G.name : ''}". Open this link, sign in, and tap Join: ${link}`;
+    try { if (navigator.share){ await navigator.share({ title: 'Gin XIII', text, url: link }); return; } } catch(e){ if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); toast('Invite copied. Paste it in a text to your family.'); }
+    catch(e){ toast('Copy this link: ' + link); }
+  },
+  async react(text){
+    if (!REACTIONS.includes(text) || solo) return;
+    if (Date.now() < reactCooldown) return toast('Give it a second.');
+    reactCooldown = Date.now() + 3000; showReact = false; render();
+    try { await db.collection('games/' + gameId + '/reactions').add({ uid: me, text, at: Date.now() }); } catch(e){ toast("Couldn't send that."); }
+  },
+  addBot(){
+    if (!G || G.hostId !== me) return;
+    const used = new Set(seats.map(x => x.nick));
+    const name = BOT_NAMES.find(x => !used.has(x)) || 'Bot';
+    const uid = 'bot-' + Date.now().toString(36) + randInt(1296).toString(36);
+    busy = true; render();
+    db.doc(`games/${gameId}/seats/${uid}`).set({ uid, nick: name, joinedAt: Date.now(), bot: botLevelPick })
+      .catch(() => toast("Couldn't add the computer player.")).finally(() => { busy = false; render(); });
+  },
+  removeBot(uid){
+    if (!G || G.hostId !== me) return;
+    db.doc(`games/${gameId}/seats/${uid}`).delete().catch(() => {});
+  },
+  soloStart(lesson){
+    const you = soloMe();
+    const cfg = lesson ? { bots: 1, level: 'easy', coach: true } : soloSetup;
+    const players = [you], nicks = { [you]: (nick || 'You').slice(0, 20) }, bots = {};
+    const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
+    for (let i = 0; i < cfg.bots; i++){ const id = 'bot-' + i; players.push(id); nicks[id] = names[i]; bots[id] = cfg.level; }
+    const n = { id: 'solo', name: lesson ? 'Learn to play' : 'You vs the computer', solo: true, hostId: you, created: Date.now(), players, nicks, bots,
+      decks: players.length > 6 ? 2 : 1, scores: {}, log: [], rev: 0, coach: cfg.coach, lessons: !!lesson, seenLessons: {}, soloCfg: cfg };
+    players.forEach(u => n.scores[u] = []);
+    Eng.log(n, `Game on: you against ${cfg.bots} ${LEVEL_NAME[cfg.level]} computer player${cfg.bots > 1 ? 's' : ''}.`);
+    Eng.deal(n, 0, lesson ? 1 : randInt(players.length));
+    G = n; saveSolo(); sel.clear(); confirmQuit = false;
+    if (location.hash !== '#solo') location.hash = 'solo'; else { render(); scheduleBots(); }
+  },
+  soloQuit(){
+    if (!confirmQuit){ confirmQuit = true; render(); return; }
+    try { localStorage.removeItem('gin13-solo'); } catch(e){}
+    G = null; confirmQuit = false; clearTimeout(botTimer); botTimer = null; render();
+  },
+  lessonDone(id){
+    if (!G) return;
+    G.seenLessons = G.seenLessons || {}; G.seenLessons[id] = true;
+    if (solo) saveSolo();
+    render();
+  },
+  async remove(){
+    if (!G || G.hostId !== me) return;
+    busy = true; render();
+    try { for (const s of seats) await db.doc(`games/${gameId}/seats/${s.uid}`).delete(); await db.doc('games/' + gameId).delete(); location.hash = ''; }
+    catch(e){ toast("Couldn't delete the game."); }
+    busy = false; render();
+  }
+};
+
+/* ---------- render ---------- */
+function cardHTML(c, wr, o = {}){
+  const p = parse(c);
+  const wild = isWildP(p, wr);
+  const cls = ['card', p.s === 'H' || p.s === 'D' ? 'red' : '', p.r === 0 ? 'joker' : '', wild ? 'wild' : '', o.sel ? 'sel' : '', o.fresh ? 'fresh' : ''].join(' ');
+  const inner = p.r === 0
+    ? `<span class="tl">J<small>K</small></span><span class="mid">★</span>`
+    : `<span class="tl">${RANK_LBL[p.r]}<small>${SUIT_SYM[p.s]}</small></span><span class="mid">${SUIT_SYM[p.s]}</span>`;
+  const label = (p.r === 0 ? 'Joker' : RANK_LBL[p.r] + ' of ' + {S:'spades',H:'hearts',D:'diamonds',C:'clubs'}[p.s]) + (wild ? ', wild' : '');
+  if (o.button) return `<button class="${cls}" data-act="sel" data-card="${c}" aria-pressed="${o.sel ? 'true' : 'false'}" aria-label="${label}">${inner}</button>`;
+  return `<div class="${cls}" role="img" aria-label="${label}">${inner}</div>`;
+}
+function total(uid){ return ((G.scores && G.scores[uid]) || []).reduce((a,b) => a + b, 0); }
+function ladderHTML(cur){
+  return `<div class="ladder" aria-label="Wild card for each hand">${RANK_LBL.slice(1).map((l,i) => `<div class="${i === cur ? 'on' : ''}">${l}</div>`).join('')}</div>`;
+}
+
+function render(){
+  const f = document.activeElement && document.activeElement.id;
+  let html;
+  if (mode === 'loading') html = `<p class="muted">Shuffling…</p>`;
+  else if (mode === 'nodb') html = renderHome(true);
+  else if (mode === 'signin') html = renderSignIn();
+  else if (mode === 'checking') html = brand() + '<p class="muted">Signing you in…</p>';
+  else if (mode === 'code') html = renderCode();
+  else if (mode === 'age') html = renderAge();
+  else if (mode === 'blocked') html = brand() + `<div class="panel"><h2 style="font-size:22px;margin-bottom:6px">Sorry, you can't play yet</h2><p class="muted" style="margin:0">Gin XIII is for players 13 and older. We didn't save any of your information.</p></div>` + footerHTML();
+  else if (mode === 'deleted') html = brand() + `<div class="panel"><h2 style="font-size:22px;margin-bottom:6px">Your account is deleted</h2><p class="muted" style="margin:0 0 12px">Your profile, rating and sign-in are gone, and your name was removed from past games. Thanks for playing.</p><button class="btn" data-act="restart">Back to start</button></div>` + footerHTML();
+  else if (page === 'profile') html = renderProfile();
+  else if (page === 'contact') html = renderContact();
+  else if (page === 'inbox') html = renderInbox();
+  else if (gameId) html = renderGame();
+  else html = renderHome(false);
+  html += bubbles.length ? `<div class="bubbles" aria-live="polite">${bubbles.map(b => `<div class="bubble">${esc(b.text)}</div>`).join('')}</div>` : '';
+  app.innerHTML = html;
+  if (f){ const el = document.getElementById(f); if (el){ el.focus(); if (el.setSelectionRange && el.value != null){ const l = el.value.length; try { el.setSelectionRange(l, l); } catch(e){} } } }
+}
+
+function rulesHTML(open){
+  return `<details class="panel rules" ${open ? 'open' : ''}><summary>How Gin XIII is played</summary>
+  <ul>
+    <li>13 hands, Ace through King. Each hand, that card is wild. Jokers are always wild.</li>
+    <li>Everyone gets 7 cards every hand. Play starts left of the dealer, and the deal moves left each hand.</li>
+    <li>On your turn: draw from the deck or take the top discard, lay down what you can, then discard one card.</li>
+    <li>A <b>book</b> is 3 or 4 of the same card, never 5. A <b>run</b> is 3 or more in a row, same suit. Aces are low only. Wilds can fill any spot.</li>
+    <li>You can play on someone else's book only after you've laid one down yourself.</li>
+    <li>When you lay down a run with a wild, you choose which card the wild stands for, and it stays that card. Later, anyone who has laid down can play that real card on the run and pick up the wild.</li>
+    <li>If a book has a wild in it, you can play a real card of that rank on it and choose to pick up the wild. If the book already has 4 cards, you have to pick up the wild.</li>
+    <li>If you play your last card on a book, you're out with no discard needed.</li>
+    <li>Going out gets you an X, which is −10. Going out on your first turn is a double bubble, −20.</li>
+    <li>Everyone else counts their hand: wilds 20, face cards 10, Aces 1, other cards their number. Lowest total after 13 hands wins.</li>
+  </ul></details>`;
+}
+
+function renderHome(noDb){
+  const head = brand(authUser ? `<a class="btn small" href="#profile">${myProfile ? rankFor(myProfile.rating || 1000) + ' · ' : ''}Profile</a>` : '');
+  if (noDb){
+    return head + `<div class="stack"><div class="panel"><h2 style="font-size:20px;margin-bottom:6px">Can't reach the game</h2><p class="muted" style="margin:0">Check your internet connection, then close and reopen Gin XIII.</p>${ladderHTML(-1)}</div>${rulesHTML(true)}</div>`;
+  }
+  const list = !gamesLoaded
+    ? `<p class="muted">${esc(loadNote || 'Finding tables…')}</p>`
+    : games.length
+      ? `<div class="gamelist">${games.map(g => {
+          const st = g.status === 'lobby' ? '<span class="pill live">Seating players</span>'
+            : g.status === 'finished' ? '<span class="pill">Final</span>'
+            : `<span class="pill live">Hand ${g.handNo + 1} of 13</span>`;
+          const ppl = g.players ? g.players.map(u => (g.nicks && g.nicks[u]) || 'Player').join(', ') : 'Open seats';
+          return `<button class="gamerow" data-act="open" data-id="${esc(g.id)}"><span><b>${esc(g.name)}</b><span class="muted" style="font-size:13px">${esc(ppl)}</span></span>${st}</button>`;
+        }).join('')}</div>${loadNote ? `<p class="muted">${esc(loadNote)}</p>` : ''}`
+      : `<p class="muted">No tables yet. Start one below and the family can join it.</p>`;
+  return head + `<div class="stack">
+    ${installHTML()}
+    <div class="panel"><label for="nick">Your name at the table</label><input type="text" id="nick" maxlength="20" placeholder="Duke" value="${esc(nick)}"></div>
+    ${soloPanelHTML()}
+    <section><div class="section-h"><h3>Family tables</h3></div>${list}</section>
+    <div class="panel">
+      <h3 style="font-size:17px;margin-bottom:10px">Start a new game</h3>
+      ${canWrite ? `<label for="gname">Table name</label><input type="text" id="gname" maxlength="40" placeholder="${esc((nick || 'Family') + "'s table")}" value="${esc(newName)}">
+      <div class="row" style="margin-top:10px"><button class="btn primary" data-act="create" ${busy || !me ? 'disabled' : ''}>Start a table</button></div>`
+      : `<p class="muted" style="margin:0">You can watch this game, but you're not seated at it.</p>`}
+    </div>
+    ${rulesHTML(false)}
+  </div>` + footerHTML();
+}
+
+function soloPanelHTML(){
+  const saved = loadSolo();
+  const going = saved && saved.status !== 'finished' && saved.players;
+  return `<div class="panel">
+    <h3 style="font-size:17px;margin-bottom:6px">Play the computer</h3>
+    <p class="muted" style="margin:0 0 10px">No one around? Play against Easy, Medium or Hard computer players. Games stay on this phone.</p>
+    <div class="row">
+      ${going ? `<button class="btn primary" data-act="opensolo">Resume: hand ${saved.handNo + 1} of 13</button>` : `<button class="btn primary" data-act="opensolo">New game vs the computer</button>`}
+      <button class="btn" data-act="lesson">Learn to play</button>
+    </div>
+    ${going ? '<p class="hint">Learn to play starts a new practice game and ends the one you have going.</p>' : ''}
+  </div>`;
+}
+function renderSoloSetup(back){
+  const c = soloSetup;
+  const chip = (act, val, cur, label) => `<button class="btn small ${val === cur ? 'primary' : ''}" data-act="${act}" data-v="${val}" aria-pressed="${val === cur}">${label}</button>`;
+  return `<div class="topbar">${back}</div><div class="stack">
+    <div><h1 style="font-size:28px">You vs the computer</h1><p class="muted" style="margin:6px 0 0">Same rules as the family game. Your scores here stay on this phone.</p></div>
+    <div class="panel"><label>How many computer players?</label><div class="row">${[1,2,3,4,5].map(k => chip('sbots', k, c.bots, k)).join('')}</div></div>
+    <div class="panel"><label>How tough?</label><div class="row">${['easy','medium','hard'].map(l => chip('slevel', l, c.level, LEVEL_NAME[l])).join('')}</div>
+      <p class="hint">${c.level === 'easy' ? 'Easy makes beginner mistakes. Good for learning.' : c.level === 'medium' ? 'Medium plays like a solid family player.' : 'Hard remembers what everyone picks up, guards its discards and saves wilds for the right moment.'}</p></div>
+    <div class="panel"><div class="row" style="justify-content:space-between"><div><b>Coach</b><div class="muted" style="font-size:13px">Shows the best move each turn, warns you before risky discards, and explains the computer's moves.</div></div>
+      <button class="btn small ${c.coach ? 'primary' : ''}" data-act="scoach" aria-pressed="${c.coach}">${c.coach ? 'On' : 'Off'}</button></div></div>
+    <button class="btn primary" style="width:100%" data-act="soloStart">Deal hand 1</button>
+  </div>`;
+}
+function brand(right){
+  return `<div class="masthead"><div><div class="logo">Gin <span>XIII</span></div><div class="muted" style="margin-top:6px">Ace through King. Wild by the hand.</div></div>${right || ''}</div>`;
+}
+function installHTML(){
+  if (standalone) return '';
+  if (installEvt) return `<div class="panel"><div class="row" style="justify-content:space-between"><span>Put Gin XIII on your home screen.</span><button class="btn primary small" data-act="install">Install</button></div></div>`;
+  if (isIOS) return `<div class="panel"><b>Put Gin XIII on your home screen:</b> in Safari, tap the Share button, then <b>Add to Home Screen</b>.</div>`;
+  return `<div class="panel"><b>Put Gin XIII on your home screen:</b> in Chrome, tap the ⋮ menu, then <b>Add to Home screen</b> or <b>Install app</b>.</div>`;
+}
+const GLOGO = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.2l7.9 6.2C12.5 13.7 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C1 16.6 0 20.2 0 24s1 7.4 2.7 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.2-13.4-9.9l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>';
+function footerHTML(){
+  return `<div class="footer"><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>${authUser ? '<a href="#contact">Contact us</a>' : ''}<span>© ${new Date().getFullYear()} ${OWNER}</span></div>`;
+}
+function renderAge(){
+  const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const yr = new Date().getFullYear();
+  const years = []; for (let y = yr; y >= yr - 100; y--) years.push(y);
+  return brand() + `<div class="stack"><div class="panel">
+    <h2 style="font-size:22px;margin-bottom:6px">When were you born?</h2>
+    <p class="muted" style="margin:0 0 12px">We ask everyone before they play. We only keep whether you're old enough, not your birthday.</p>
+    <div class="row" style="flex-wrap:nowrap">
+      <div style="flex:1"><label for="agem">Month</label><select id="agem"><option value="">Month</option>${months.map((m, i) => `<option value="${i + 1}" ${String(i + 1) === ageMonth ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
+      <div style="flex:1"><label for="agey">Year</label><select id="agey"><option value="">Year</option>${years.map(y => `<option value="${y}" ${String(y) === ageYear ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
+    </div>
+    ${authError ? `<p class="status mine" style="margin:10px 0 0">${esc(authError)}</p>` : ''}
+    <button class="btn primary" style="width:100%;margin-top:12px" data-act="age">Continue</button>
+  </div></div>` + footerHTML();
+}
+function renderProfile(){
+  const back = `<button class="btn small" data-act="home">← Home</button>`;
+  const p = myProfile || { rating: 1000, games: 0, wins: 0, losses: 0, outs: 0, doubles: 0, points: 0, best: null };
+  let cpu = {}; try { cpu = JSON.parse(lsGet('gin13-vscpu') || '{}'); } catch(e){}
+  const prov = (p.games || 0) < 5;
+  const stat = (v, l) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`;
+  const avg = p.games ? Math.round(p.points / p.games) : '–';
+  const lb = leaders.filter(x => (x.games || 0) > 0);
+  return `<div class="topbar">${back}${isAdmin() ? `<a class="btn small" href="#inbox">Inbox${inbox.filter(m => m.status === 'new').length ? ` (${inbox.filter(m => m.status === 'new').length})` : ''}</a>` : ''}</div>
+  <div class="stack">
+    <div class="panel">
+      <div class="row" style="justify-content:space-between"><h1 style="font-size:28px">${esc(nick || p.name || 'Player')}</h1><span class="rankbadge">${rankFor(p.rating || 1000)}</span></div>
+      <p class="muted" style="margin:6px 0 12px">Rating ${p.rating || 1000}${prov ? ' · provisional until 5 games' : ''}</p>
+      <div class="statgrid">${stat(`${p.wins || 0}–${p.losses || 0}`, 'Won–lost')}${stat(p.games || 0, 'Games')}${stat(avg, 'Avg score')}${stat(p.outs || 0, 'Times out (X)')}${stat(p.doubles || 0, 'Double bubbles')}${stat(p.best == null ? '–' : p.best, 'Best game')}</div>
+      <p class="hint">Family games count toward your rating. Games against the computer are tracked separately on this phone.</p>
+    </div>
+    <div class="panel"><h3 style="font-size:17px;margin-bottom:8px">Vs the computer</h3>
+      <div class="statgrid">${['easy','medium','hard'].map(l => stat(cpu[l] ? `${cpu[l].w}–${cpu[l].l}` : '0–0', LEVEL_NAME[l])).join('')}</div></div>
+    <div class="panel"><h3 style="font-size:17px;margin-bottom:8px">Family rankings</h3>
+      ${lb.length ? `<table class="lb">${lb.map((x, i) => `<tr class="${x.uid === me ? 'me' : ''}"><td>${i + 1}. ${esc(x.name || 'Player')}</td><td class="muted">${rankFor(x.rating || 1000)}</td><td>${x.wins || 0}–${x.losses || 0}</td><td>${x.rating || 1000}</td></tr>`).join('')}</table>` : '<p class="muted" style="margin:0">Rankings show up after the first family game is finished.</p>'}
+      <p class="hint">Ranks: Rookie, Regular (950+), Card Shark (1050+), Gin Master (1150+), Legend (1250+). Everyone starts at 1000.</p></div>
+    <div class="panel"><label for="nick">Your name at the table</label><input type="text" id="nick" maxlength="20" value="${esc(nick)}">
+      <div class="row" style="margin-top:10px"><button class="btn" data-act="rename">Save name</button></div></div>
+    <div class="panel"><h3 style="font-size:17px;margin-bottom:8px">Account</h3>
+      <p class="muted" style="margin:0 0 10px">Signed in as ${esc((authUser && authUser.email) || 'player')}</p>
+      <div class="row"><a class="btn" href="#contact">Contact us</a><button class="btn" data-act="signout">Sign out</button></div>
+      <div style="margin-top:16px">${deleteHTML()}</div></div>
+  </div>` + footerHTML();
+}
+function deleteHTML(){
+  if (deleteStep === 0) return `<button class="btn danger" data-act="deleteAccount">Delete my account</button>`;
+  if (deleteStep === 1) return `<div class="coach warn"><b>Delete your account?</b><p>This removes your profile, rating, record and sign-in, and takes your name off past games. It can't be undone.</p><div class="row"><button class="btn danger" data-act="deleteAccount">Yes, delete everything</button><button class="btn" data-act="cancelDelete">Keep my account</button></div></div>`;
+  if (deleteStep === 2){
+    const pw = authUser && authUser.providerData && authUser.providerData.some(x => x.providerId === 'password');
+    return `<div class="coach warn"><b>Confirm it's you</b><p>For your security, sign in once more to finish deleting.</p>${pw ? `<div class="field"><label for="reauthpw">Password</label><input type="password" id="reauthpw" autocomplete="current-password"></div><button class="btn danger" data-act="reauthPw">Confirm and delete</button>` : `<button class="gbtn" data-act="reauthGoogle">${GLOGO} Confirm with Google and delete</button>`}<div class="row" style="margin-top:8px"><button class="btn small" data-act="cancelDelete">Cancel</button></div></div>`;
+  }
+  return `<p class="muted">Deleting your account…</p>`;
+}
+function renderContact(){
+  const back = `<button class="btn small" data-act="home">← Home</button>`;
+  if (contactSent) return `<div class="topbar">${back}</div><div class="panel"><h2 style="font-size:22px;margin-bottom:6px">Thanks, we got it</h2><p class="muted" style="margin:0">We read every message and will reply to ${esc((authUser && authUser.email) || 'you')} if you asked a question.</p></div>` + footerHTML();
+  return `<div class="topbar">${back}</div><div class="stack"><div class="panel">
+    <h2 style="font-size:22px;margin-bottom:6px">Contact us</h2>
+    <p class="muted" style="margin:0 0 12px">Questions, bugs, or a problem with another player. Messages go to the team at ${OWNER}.</p>
+    <div class="field"><label for="ctopic">What's it about?</label><select id="ctopic">${['Question','Something is broken','Report a player','Privacy or my data','Other'].map(t => `<option ${t === contactTopic ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div class="field"><label for="ctext">Message</label><textarea id="ctext" maxlength="2000">${esc(contactText)}</textarea></div>
+    <button class="btn primary" style="width:100%" data-act="contact" ${busy ? 'disabled' : ''}>Send</button>
+  </div></div>` + footerHTML();
+}
+function renderInbox(){
+  const back = `<a class="btn small" href="#profile">← Profile</a>`;
+  return `<div class="topbar">${back}</div><div class="stack"><h1 style="font-size:28px">Inbox</h1>
+    ${inbox.length ? inbox.map(m => `<div class="msg ${m.status === 'new' ? 'new' : ''}"><div class="row" style="justify-content:space-between"><b>${esc(m.topic || 'Message')}</b><span class="muted" style="font-size:13px">${new Date(m.at).toLocaleString()}</span></div>
+      <p style="white-space:pre-wrap;margin:8px 0">${esc(m.text)}</p><p class="muted" style="font-size:13px;margin:0 0 8px">From ${esc(m.name || 'Player')}${m.email ? ` · ${esc(m.email)}` : ''}</p>
+      <div class="row">${m.status === 'new' ? `<button class="btn small" data-act="msgDone" data-id="${esc(m.id)}">Mark handled</button>` : '<span class="pill">Handled</span>'}<button class="btn small" data-act="msgDelete" data-id="${esc(m.id)}">Delete</button></div></div>`).join('') : '<p class="muted">No messages yet.</p>'}
+  </div>`;
+}
+function renderSignIn(){
+  const create = authMode === 'create';
+  return brand() + `<div class="stack">
+    ${installHTML()}
+    <div class="panel">
+      <h2 style="font-size:22px;margin-bottom:12px">${create ? 'Make your account' : 'Sign in to play'}</h2>
+      ${NATIVE ? '' : `<button class="gbtn" data-act="google">${GLOGO} Continue with Google</button>
+      <p class="muted" style="text-align:center;margin:14px 0">or use your email</p>`}
+      ${create ? `<div class="field"><label for="aname">Your name at the table</label><input type="text" id="aname" maxlength="20" autocomplete="nickname" value="${esc(authName)}"></div>` : ''}
+      <div class="field"><label for="aemail">Email</label><input type="email" id="aemail" autocomplete="email" inputmode="email" value="${esc(authEmail)}"></div>
+      <div class="field"><label for="apw">Password</label><input type="password" id="apw" autocomplete="${create ? 'new-password' : 'current-password'}" value="${esc(authPw)}"></div>
+      ${authError ? `<p class="status mine" style="margin:8px 0">${esc(authError)}</p>` : ''}
+      <button class="btn primary" style="width:100%" data-act="email" ${busy ? 'disabled' : ''}>${create ? 'Create account' : 'Sign in'}</button>
+      <p class="hint">By continuing you agree to the <a href="/terms.html" style="color:inherit">Terms of Use</a> and <a href="/privacy.html" style="color:inherit">Privacy Policy</a>.</p>
+      <div class="row" style="justify-content:space-between;margin-top:10px">
+        <button class="linkbtn" data-act="authmode">${create ? 'I already have an account' : 'New here? Make an account'}</button>
+        ${create ? '' : '<button class="linkbtn" data-act="reset">Forgot password</button>'}
+      </div>
+    </div>
+    ${rulesHTML(false)}
+  </div>` + footerHTML();
+}
+function renderCode(){
+  return brand(`<button class="btn small" data-act="signout">Sign out</button>`) + `<div class="stack"><div class="panel">
+    <h2 style="font-size:22px;margin-bottom:6px">Family only</h2>
+    <p class="muted" style="margin:0 0 12px">Enter the family code once to join the table. You won't be asked again on this account.</p>
+    <div class="field"><label for="nick">Your name at the table</label><input type="text" id="nick" maxlength="20" value="${esc(nick)}"></div>
+    <div class="field"><label for="fcode">Family code</label><input type="text" id="fcode" autocapitalize="characters" autocomplete="off" value="${esc(famCode)}"></div>
+    ${authError ? `<p class="status mine" style="margin:8px 0">${esc(authError)}</p>` : ''}
+    <button class="btn primary" style="width:100%" data-act="code" ${busy ? 'disabled' : ''}>Join the family</button>
+  </div></div>`;
+}
+function renderGame(){
+  const back = `<button class="btn small" data-act="home">← ${solo ? 'Home' : 'Tables'}</button>`;
+  if (solo && !G) return renderSoloSetup(back);
+  if (!G){
+    return `<div class="topbar">${back}</div><p class="muted">${gameMissing ? 'This game was deleted or the link is wrong.' : 'Opening the table…'}</p>`;
+  }
+  if (G.status === 'lobby') return renderLobby(back);
+  return renderTable(back);
+}
+
+function renderLobby(back){
+  const seated = seats.some(s => s.uid === me);
+  const host = G.hostId === me;
+  return `<div class="topbar">${back}${host ? `<button class="btn small" data-act="remove" ${busy ? 'disabled' : ''}>Delete table</button>` : ''}</div>
+  <div class="stack">
+    <div><h1 style="font-size:30px">${esc(G.name)}</h1><p class="muted" style="margin:6px 0 10px">Waiting for players. Send the invite, then everyone opens it and taps Join.</p>
+      <button class="btn primary" data-act="invite">Invite family</button></div>
+    <div class="panel">
+      <h3 style="font-size:17px;margin-bottom:10px">At the table (${seats.length})</h3>
+      ${seats.length ? `<div class="gamelist">${seats.map((s,i) => `<div class="gamerow"><span><b>${esc(s.nick || names[s.uid] || 'Player')}</b>${s.bot ? `<span class="muted" style="font-size:13px">Computer · ${LEVEL_NAME[s.bot] || ''}</span>` : ''}</span>${s.bot && host ? `<button class="btn small" data-act="removeBot" data-id="${esc(s.uid)}">Remove</button>` : `<span class="muted">${s.uid === G.hostId ? 'Started the table' : 'Seat ' + (i + 1)}</span>`}</div>`).join('')}</div>` : '<p class="muted">No one yet.</p>'}
+      ${host ? `<div class="row" style="margin-top:12px"><span class="muted" style="font-size:13px">Add a computer player:</span>${['easy','medium','hard'].map(l => `<button class="btn small ${botLevelPick === l ? 'primary' : ''}" data-act="botlevel" data-v="${l}">${LEVEL_NAME[l]}</button>`).join('')}<button class="btn small" data-act="addBot" ${busy || seats.length >= 12 ? 'disabled' : ''}>+ Add</button></div>
+        <p class="hint">Your phone plays the computer's turns. If you're away, another player's phone takes over after a few seconds.</p>` : ''}
+      ${seats.length > 6 ? '<p class="hint">More than 6 players, so a second deck and 2 more Jokers will be added.</p>' : ''}
+    </div>
+    ${me && canWrite ? (seated
+      ? `<div class="row"><button class="btn" data-act="leave" ${busy ? 'disabled' : ''}>Leave table</button>${host ? `<button class="btn primary" data-act="start" ${busy || seats.length < 2 ? 'disabled' : ''}>Deal hand 1</button>` : '<span class="muted">The host deals when everyone is in.</span>'}</div>`
+      : `<div class="panel"><label for="nick">Your name at the table</label><input type="text" id="nick" maxlength="20" value="${esc(nick)}"><div class="row" style="margin-top:10px"><button class="btn primary" data-act="join" ${busy ? 'disabled' : ''}>Join</button></div></div>`)
+      : `<p class="muted">You can watch this game, but you're not seated at it.</p>`}
+    ${host && seats.length < 2 ? '<p class="hint">You need at least 2 players to deal.</p>' : ''}
+  </div>`;
+}
+
+function renderTable(back){
+  const wr = wildRankFor(G.handNo);
+  const N = G.players.length;
+  const turnUid = G.players[G.turn];
+  const amPlayer = G.players.includes(me);
+  const myTurn = G.status === 'playing' && turnUid === me && canWrite;
+  const myDown = !!(G.laidDown && G.laidDown[me]);
+
+  /* Each player gets one row: name and stats, then the books and runs they've laid down. */
+  const playerRows = () => G.players.map((u, i) => {
+    const ms = G.melds.filter(m => m.owner === u);
+    const turnNow = G.status === 'playing' && i === G.turn;
+    return `<div class="prow ${turnNow ? 'turn' : ''} ${u === me ? 'mine' : ''}">
+      <div class="prow-h">
+        <span class="nm">${esc(nameOf(u))}${u === me ? ' (you)' : ''}</span>
+        <span class="meta">${(G.hands[u] || []).length} cards · ${total(u)} pts</span>
+        ${i === G.dealer ? '<span class="tag d">DEALER</span>' : ''}
+        ${isBotU(u) ? `<span class="tag">${(LEVEL_NAME[G.bots[u]] || '').toUpperCase()}</span>` : ''}
+        ${isBotU(u) && G.why && G.why[u] && G.why[u].length ? `<button class="linkbtn" style="font-size:13px;padding:0" data-act="why" data-id="${esc(u)}">Why?</button>` : ''}
+        ${turnNow ? `<span class="turnmark">${u === me ? 'Your turn' : 'Playing'}</span>` : ''}
+      </div>
+      ${ms.length ? `<div class="meldrow">${ms.map(m => { const acts = meldActions(m); return `<div class="meld ${acts ? 'target' : ''}" title="${esc(meldText(m))}"><div class="meldcards">${m.cards.map(c => cardHTML(c, wr)).join('')}</div>${acts ? `<div class="meldacts">${acts}</div>` : ''}</div>`; }).join('')}</div>` : ''}
+    </div>`;
+  }).join('');
+
+  let status;
+  if (G.status !== 'playing') status = `<div class="status mine">Hand ${G.handNo + 1} is over.</div>`;
+  else if (myTurn && G.phase === 'draw') status = `<div class="status mine">Your turn. Draw from the deck or take the ${G.discard.length ? cardLabel(G.discard[G.discard.length - 1]) : 'discard'}.</div>`;
+  else if (myTurn) status = `<div class="status mine">${myDown ? 'Lay down or play on any book, then discard one card.' : 'Lay down books or runs, then discard one card.'}</div>`;
+  else if (isBotU(turnUid)) status = `<div class="status">${esc(nameOf(turnUid))} is thinking…</div>`;
+  else status = `<div class="status">Waiting on ${esc(nameOf(turnUid))} to ${G.phase === 'draw' ? 'draw' : 'play and discard'}.</div>`;
+
+  const canDraw = myTurn && G.phase === 'draw' && !busy;
+  const canThrow = myTurn && G.phase === 'play' && sel.size === 1 && !busy;
+  const top = G.discard.length ? G.discard[G.discard.length - 1] : null;
+  const piles = `<div class="piles">
+    <button class="pile ${canDraw ? 'can' : ''}" data-act="draw" data-src="deck" ${canDraw ? '' : 'disabled'} aria-label="Draw from the deck"><div class="card back"></div><span>Deck · ${G.drawPile.length}</span></button>
+    ${canThrow
+      ? `<button class="pile can" data-act="discardPile" aria-label="Discard the selected card">${top ? cardHTML(top, wr) : '<div class="empty"></div>'}<span>Tap to discard</span></button>`
+      : `<button class="pile ${canDraw && top ? 'can' : ''}" data-act="draw" data-src="discard" ${canDraw && top ? '' : 'disabled'} aria-label="Take the top discard">${top ? cardHTML(top, wr) : '<div class="empty"></div>'}<span>Discard</span></button>`}
+  </div>`;
+
+  const canAdd = myTurn && G.phase === 'play' && myDown && sel.size > 0 && !busy;
+  const selArr = [...sel];
+  const meldActions = m => {
+    if (!canAdd) return '';
+    const out = [];
+    if (m.type === 'set'){
+      if (canAddToSet(m, selArr, wr)) out.push(`<button class="btn small add" data-act="add" data-id="${esc(m.id)}">+ Add${selArr.length === 1 && swapSlot(m, selArr[0], wr) >= 0 ? ', leave the wild' : ''}</button>`);
+      if (selArr.length === 1 && swapSlot(m, selArr[0], wr) >= 0) out.push(`<button class="btn small add" data-act="swap" data-id="${esc(m.id)}">Play it &amp; take the wild</button>`);
+    } else {
+      const opts = extendOptions(m, selArr, wr);
+      opts.forEach(o => out.push(`<button class="btn small add" data-act="add" data-id="${esc(m.id)}" data-lo="${o.lo}">+ Add${opts.length > 1 ? ` · make it ${RANK_LBL[o.lo]}–${RANK_LBL[o.hi]}` : ''}</button>`));
+      if (selArr.length === 1 && swapSlot(m, selArr[0], wr) >= 0) out.push(`<button class="btn small add" data-act="swap" data-id="${esc(m.id)}">Play it &amp; take the wild</button>`);
+    }
+    return out.join('');
+  };
+  const logs = (G.log || []).slice().reverse();
+  const shown = showAllLog ? logs : logs.slice(0, 1);
+  const log = `<div class="log">${shown.map(l => `<div>${esc(l)}</div>`).join('')}${logs.length > 1 ? `<button class="linkbtn" style="font-size:13px" data-act="log">${showAllLog ? 'Show less' : 'Show all moves'}</button>` : ''}</div>`;
+
+  let dock = '';
+  if (amPlayer && G.status === 'playing'){
+    const hand = sortHand(G.hands[me] || [], wr, sortMode);
+    const fresh = G.lastDraw && G.lastDraw.uid === me ? G.lastDraw.card : null;
+    const s = [...sel];
+    const canPlay = myTurn && G.phase === 'play' && !busy;
+    const asSet = s.length >= 3 && newSet(s, wr);
+    const runOpts = s.length >= 3 ? runOptions(s, wr) : [];
+    let actions = '';
+    if (canPlay){
+      const layBtns = [];
+      if (asSet) layBtns.push(`<button class="btn primary" data-act="lay" data-type="set">Lay down book</button>`);
+      runOpts.forEach(o => layBtns.push(`<button class="btn primary" data-act="lay" data-type="run" data-lo="${o.lo}">Lay down run ${RANK_LBL[o.lo]}–${RANK_LBL[o.hi]}${runOpts.length > 1 && wildNote(o, wr) ? ` (${wildNote(o, wr)})` : ''}</button>`));
+      if (!layBtns.length) layBtns.push(`<button class="btn" disabled>${s.length < 3 ? 'Pick 3+ cards to lay down' : 'Not a book or run'}</button>`);
+      actions = `<div class="actions">${layBtns.join('')}<button class="btn" data-act="discard" ${s.length === 1 ? '' : 'disabled'}>Discard</button></div>
+        <p class="hint">${s.length === 1 ? 'Tap the discard pile (or Discard) to end your turn with this card.' : myDown ? 'Pick cards to see where they can play. Pick one card that matches a wild in a run to take the wild.' : 'Lay down a book or run before you can play on anyone else.'}</p>`;
+    }
+    dock = `<div class="dock">${status}<div class="dock-top">${piles}
+      <div class="dock-info"><h3 style="font-size:16px">Your hand · ${hand.length}</h3><span class="muted" style="font-size:13px">Holding ${handPoints(hand, wr)} pts</span>
+      <button class="btn small" data-act="sort">Sort by ${sortMode === 'suit' ? 'rank' : 'suit'}</button></div></div>
+      <div class="hand">${hand.map(c => cardHTML(c, wr, { button: true, sel: sel.has(c), fresh: c === fresh })).join('')}</div>${actions}</div>`;
+  }
+
+  const coachBox = coachHTML(myTurn, wr);
+  const reactBar = (!solo && amPlayer && showReact) ? `<div class="reactbar">${REACTIONS.map(r => `<button class="btn small" data-act="react" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div>` : '';
+  return `<div class="topbar">${back}<div class="row" style="gap:6px">${!solo && amPlayer ? `<button class="btn small" data-act="toggleReact" aria-expanded="${showReact}">React</button>` : ''}${solo ? `<button class="btn small" data-act="soloQuit">${confirmQuit ? 'Tap again to quit' : 'Quit game'}</button>` : ''}<button class="btn small" data-act="scores">Scores</button></div></div>
+    <div class="topbar"><div><div class="handno">Hand ${G.handNo + 1} of 13</div><div class="muted" style="font-size:13px">${esc(nameOf(G.players[G.dealer]))} dealt · ${esc(nameOf(G.players[(G.dealer + 1) % N]))} played first</div></div><span class="wildbadge">Wild: ${RANK_PLURAL[wr]} + Jokers</span></div>
+    ${ladderHTML(G.handNo)}
+    ${coachBox ? `<div style="margin-top:12px">${coachBox}</div>` : ''}
+    <div class="prows">${playerRows()}</div>
+    ${reactBar}${dock ? '' : status + piles}
+    ${log}
+    ${dock}
+    ${G.status !== 'playing' ? resultSheet() : ''}
+    ${showScores ? scoreSheet() : ''}
+    ${whyFor ? whySheet() : ''}`;
+}
+function whySheet(){
+  const u = whyFor; const lines = (G.why && G.why[u]) || [];
+  return `<div class="sheet" data-act="closewhy"><div class="panel" data-stop="1"><div class="section-h"><h2 style="font-size:22px">Why ${esc(nameOf(u))} played that way</h2><button class="btn small" data-act="closewhy">Close</button></div>
+    <p class="muted" style="margin:0 0 10px">${esc(LEVEL_NAME[G.bots[u]] || '')} computer player · its last turn</p>
+    <ol class="whylist">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ol></div></div>`;
+}
+const LESSONS = [
+  { id: 'welcome', when: c => true, title: 'Welcome to Gin XIII', text: c => `There are 13 hands, one for each card from Ace to King. This hand, ${RANK_PLURAL[c.wr]} and Jokers are wild. Your goal each hand is to get rid of every card. Cards left in your hand when someone goes out count against you, and the lowest total after 13 hands wins.` },
+  { id: 'draw', when: c => c.myTurn && G.phase === 'draw', title: 'Start your turn', text: () => 'Every turn starts by taking one card. Tap the deck for a mystery card, or take the face-up discard if it helps you. You can only take the top discard.' },
+  { id: 'wild', when: c => c.hand.some(x => isWild(x, c.wr)), title: 'Wild cards', text: () => 'Cards with a gold border are wild. A wild can stand in for any card in a book or run. If one is still in your hand when someone goes out, it costs you 20 points.' },
+  { id: 'meld', when: c => c.myTurn && G.phase === 'play' && Bot.analyze(c.hand, c.wr).melds.length > 0, title: 'You can lay down!', text: () => 'A book is 3 or 4 of the same card. A run is 3 or more in a row of one suit, with Aces low. Tap the cards, then tap Lay down. The coach shows which ones.' },
+  { id: 'discard', when: c => c.myTurn && G.phase === 'play', title: 'End your turn with a discard', text: () => 'Finish every turn by discarding one card. Throw away high cards you can\'t use: Jacks, Queens and Kings are worth 10 points if you get stuck holding them.' },
+  { id: 'playon', when: c => c.myTurn && G.phase === 'play' && G.laidDown[me] && G.melds.some(m => m.owner !== me), title: 'Play on other books', text: () => 'Now that you have laid down, you can add cards to anyone\'s books and runs. Pick a card and tap + Add on the book. A book can never have more than 4 cards.' },
+  { id: 'swap', when: c => G.melds.some(m => m.cards.some(x => isWild(x, c.wr))), title: 'Grab a wild from the table', text: () => 'See a wild on the table? If you hold the real card it stands for, and you have laid down, play that card there and take the wild for yourself.' },
+  { id: 'scores', when: c => G.status !== 'playing', title: 'Scoring', text: () => 'Whoever goes out gets an X, which is −10, or −20 for going out on their first turn (a double bubble). Everyone else adds up their leftover cards: wilds 20, face cards 10, Aces 1, other cards their number.' }
+];
+function coachHTML(myTurn, wr){
+  if (!G.coach || !G.players.includes(me)) return '';
+  const hand = (G.hands && G.hands[me]) || [];
+  const ctx = { myTurn, wr, hand };
+  let lesson = '';
+  if (G.lessons){
+    const L = LESSONS.find(l => !(G.seenLessons || {})[l.id] && l.when(ctx));
+    if (L) lesson = `<div class="lesson"><b>${esc(L.title)}</b><p>${esc(L.text(ctx))}</p><button class="btn small primary" data-act="lessonDone" data-id="${L.id}">Got it</button></div>`;
+  }
+  let tips = '';
+  if (myTurn && !hideCoach){
+    const key = G.rev + '|' + G.phase;
+    if (coachCache.key !== key){ coachCache = { key, data: Bot.coach(G, me) }; }
+    const c = coachCache.data;
+    if (c && c.lines.length) tips = `<div class="coach"><div class="row" style="justify-content:space-between"><b>Coach</b><button class="linkbtn" data-act="hidecoach">Hide</button></div><ul>${c.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
+  } else if (myTurn && hideCoach){
+    tips = `<div class="coach"><button class="linkbtn" data-act="hidecoach">Show coach</button></div>`;
+  }
+  let warn = '';
+  if (pendingWarn && myTurn){
+    warn = `<div class="coach warn"><b>Careful with the ${esc(cardLabel(pendingWarn.card))}</b><p>${esc(pendingWarn.reasons.join(', and ').replace(/^./, ch => ch.toUpperCase()))}.</p>
+      <div class="row"><button class="btn small" data-act="discardAnyway">Discard it anyway</button><button class="btn small primary" data-act="cancelWarn">Pick another card</button></div></div>`;
+  }
+  return lesson + warn + tips;
+}
+
+function scoreTable(){
+  const P = G.players;
+  const rows = RANK_LBL.slice(1).map((l, h) => {
+    const cells = P.map(u => { const v = (G.scores[u] || [])[h]; if (v == null) return '<td class="muted">·</td>'; return `<td>${v === -10 ? '<span class="x" title="Went out, −10">X</span>' : v === -20 ? '<span class="x" title="Double bubble, −20">XX</span>' : v}</td>`; }).join('');
+    return `<tr class="${h === G.handNo && G.status === 'playing' ? 'cur' : ''}"><td>${h + 1} · ${l}s</td>${cells}</tr>`;
+  }).join('');
+  return `<div class="scorewrap"><table class="scores"><thead><tr><th>Hand · wild</th>${P.map(u => `<th>${esc(nameOf(u))}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>
+    <tfoot><tr><td>Total</td>${P.map(u => `<td>${total(u)}</td>`).join('')}</tr></tfoot></table></div>
+    <p class="hint">X = went out (−10). XX = double bubble (−20).</p>`;
+}
+function scoreSheet(){
+  return `<div class="sheet" data-act="closescores"><div class="panel" data-stop="1"><div class="section-h"><h2 style="font-size:22px">Score sheet</h2><button class="btn small" data-act="closescores">Close</button></div>${scoreTable()}</div></div>`;
+}
+function resultSheet(){
+  const L = G.lastHand; if (!L) return '';
+  const wr = wildRankFor(L.handNo);
+  const out = nameOf(L.outBy);
+  const rows = G.players.slice().sort((a,b) => L.points[a] - L.points[b]).map(u => `<div class="r"><div><b>${esc(nameOf(u))}</b>${u === L.outBy ? `<div class="muted" style="font-size:13px">${L.double ? 'Double bubble' : 'Went out'}</div>` : `<div class="mini">${(L.hands[u] || []).map(c => cardHTML(c, wr)).join('')}</div>`}</div><div class="pts">${L.points[u]}</div></div>`).join('');
+  let foot;
+  if (G.status === 'finished'){
+    const best = Math.min(...G.players.map(total));
+    const winners = G.players.filter(u => total(u) === best).map(nameOf);
+    foot = `<div class="banner" style="margin-top:6px">${esc(winners.join(' & '))} ${winners.length > 1 ? 'tie' : 'wins'} at ${best}.</div>${scoreTable()}
+      <div class="row" style="margin-top:10px">${solo ? `<button class="btn primary" data-act="playAgain">Play again</button>` : ''}<button class="btn ${solo ? '' : 'primary'}" data-act="home">${solo ? 'Home' : 'Back to tables'}</button></div>`;
+  } else {
+    const nd = (G.dealer + 1) % G.players.length;
+    const dealerUid = G.players[nd];
+    const canDeal = (me === dealerUid || (isBotU(dealerUid) && G.players.includes(me))) && canWrite;
+    const dealFor = !canDeal && me === G.hostId && canWrite;
+    foot = `<div class="row" style="margin-top:6px">${canDeal ? `<button class="btn primary" data-act="next" ${busy ? 'disabled' : ''}>${me === dealerUid ? 'Your deal' : `Deal for ${esc(nameOf(dealerUid))}`}: hand ${G.handNo + 2} · ${RANK_PLURAL[wildRankFor(G.handNo + 1)]} wild</button>` : `<span class="muted">${esc(nameOf(dealerUid))} deals hand ${G.handNo + 2}.</span>`}<button class="btn" data-act="scores">Score sheet</button><button class="btn" data-act="home">${solo ? 'Home' : 'Tables'}</button></div>
+      ${dealFor ? `<p class="hint">If ${esc(nameOf(dealerUid))} has stepped away, <button class="linkbtn" data-act="next">deal for them</button>. The deal still counts as theirs.</p>` : ''}`;
+  }
+  return `<div class="sheet"><div class="panel"><h2 style="font-size:24px">${esc(out)} went out${L.double ? '. Double bubble!' : '.'}</h2>
+    <p class="muted" style="margin:4px 0 0">Hand ${L.handNo + 1} of 13 · ${RANK_PLURAL[wr]} were wild</p>
+    <div class="result">${rows}</div>${foot}</div></div>`;
+}
+
+/* ---------- events ---------- */
+app.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]');
+  if (!t) return;
+  if (t.dataset.act === 'closescores' && e.target.closest('[data-stop]') && !e.target.closest('button')) return;
+  const a = t.dataset.act;
+  if (a === 'open') location.hash = 'game-' + t.dataset.id;
+  else if (a === 'home'){ if (location.hash) location.hash = ''; else closeGame(); }
+  else if (a === 'create') act.create();
+  else if (a === 'join') act.join();
+  else if (a === 'leave') act.leave();
+  else if (a === 'start') act.start();
+  else if (a === 'remove') act.remove();
+  else if (a === 'draw') act.draw(t.dataset.src);
+  else if (a === 'lay') act.lay(t.dataset.type, Number(t.dataset.lo));
+  else if (a === 'add') act.add(t.dataset.id, Number(t.dataset.lo));
+  else if (a === 'swap') act.swap(t.dataset.id);
+  else if (a === 'opensolo'){ if (location.hash === '#solo') openSolo(); else location.hash = 'solo'; }
+  else if (a === 'lesson') act.soloStart(true);
+  else if (a === 'soloStart') act.soloStart(false);
+  else if (a === 'playAgain'){ if (G && G.soloCfg) soloSetup = Object.assign({}, G.soloCfg); act.soloStart(!!(G && G.lessons)); }
+  else if (a === 'soloQuit') act.soloQuit();
+  else if (a === 'sbots'){ soloSetup.bots = Number(t.dataset.v); render(); }
+  else if (a === 'slevel'){ soloSetup.level = t.dataset.v; render(); }
+  else if (a === 'scoach'){ soloSetup.coach = !soloSetup.coach; render(); }
+  else if (a === 'botlevel'){ botLevelPick = t.dataset.v; render(); }
+  else if (a === 'addBot') act.addBot();
+  else if (a === 'removeBot') act.removeBot(t.dataset.id);
+  else if (a === 'why'){ whyFor = t.dataset.id; render(); }
+  else if (a === 'closewhy'){ if (e.target.closest('[data-stop]') && !e.target.closest('button')) return; whyFor = null; render(); }
+  else if (a === 'lessonDone') act.lessonDone(t.dataset.id);
+  else if (a === 'hidecoach'){ hideCoach = !hideCoach; render(); }
+  else if (a === 'discardAnyway') act.discard(true);
+  else if (a === 'cancelWarn'){ pendingWarn = null; sel.clear(); render(); }
+  else if (a === 'discard') act.discard(false);
+  else if (a === 'discardPile') act.discard(false);
+  else if (a === 'next') act.next();
+  else if (a === 'sel'){ if (NATIVE) haptic('tap'); const c = t.dataset.card; sel.has(c) ? sel.delete(c) : sel.add(c); pendingWarn = null; render(); }
+  else if (a === 'sort'){ sortMode = sortMode === 'suit' ? 'rank' : 'suit'; lsSet('gen13-sort', sortMode); render(); }
+  else if (a === 'scores'){ showScores = true; render(); }
+  else if (a === 'closescores'){ showScores = false; render(); }
+  else if (a === 'log'){ showAllLog = !showAllLog; render(); }
+  else if (a === 'google') auth.google();
+  else if (a === 'age') auth.age();
+  else if (a === 'restart'){ mode = 'age'; location.hash = ''; render(); }
+  else if (a === 'contact') auth.contact();
+  else if (a === 'msgDone') auth.msgDone(t.dataset.id);
+  else if (a === 'msgDelete') auth.msgDelete(t.dataset.id);
+  else if (a === 'rename') auth.rename();
+  else if (a === 'deleteAccount') auth.deleteAccount();
+  else if (a === 'cancelDelete'){ deleteStep = 0; render(); }
+  else if (a === 'reauthGoogle') auth.reauth('google');
+  else if (a === 'reauthPw') auth.reauth('pw');
+  else if (a === 'invite') act.invite();
+  else if (a === 'toggleReact'){ showReact = !showReact; render(); }
+  else if (a === 'react') act.react(t.dataset.v);
+  else if (a === 'email') auth.email();
+  else if (a === 'reset') auth.reset();
+  else if (a === 'code') auth.code();
+  else if (a === 'signout') auth.out();
+  else if (a === 'authmode'){ authMode = authMode === 'create' ? 'signin' : 'create'; authError = ''; render(); }
+  else if (a === 'install' && installEvt){ installEvt.prompt(); installEvt = null; render(); }
+});
+app.addEventListener('change', e => {
+  if (e.target.id === 'agem') ageMonth = e.target.value;
+  if (e.target.id === 'agey') ageYear = e.target.value;
+  if (e.target.id === 'ctopic') contactTopic = e.target.value;
+});
+app.addEventListener('input', e => {
+  if (e.target.id === 'nick'){ nick = e.target.value; lsSet('gen13-nick', nick); }
+  if (e.target.id === 'gname'){ newName = e.target.value; }
+  if (e.target.id === 'aemail') authEmail = e.target.value;
+  if (e.target.id === 'apw') authPw = e.target.value;
+  if (e.target.id === 'aname') authName = e.target.value;
+  if (e.target.id === 'fcode') famCode = e.target.value;
+  if (e.target.id === 'ctext') contactText = e.target.value;
+  if (e.target.id === 'reauthpw') reauthPw = e.target.value;
+});
+
+render();
+init();
+})();
+</script>
+</body>
+</html>

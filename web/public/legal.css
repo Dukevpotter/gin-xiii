@@ -1,0 +1,10 @@
+@font-face{font-family:"Fraunces";font-weight:800;font-display:swap;src:url(/fonts/fraunces-latin-800-normal.woff2) format("woff2")}
+@font-face{font-family:"Figtree";font-weight:400;font-display:swap;src:url(/fonts/figtree-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Figtree";font-weight:700;font-display:swap;src:url(/fonts/figtree-latin-700-normal.woff2) format("woff2")}
+:root{--bg:#0e2b21;--ink:#f4eddc;--muted:#a8bfb0;--brass:#d9aa4b;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Figtree",system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:calc(24px + env(safe-area-inset-top)) 20px 48px}
+h1,h2{font-family:"Fraunces",Georgia,serif;text-wrap:balance}
+h1{font-size:32px;margin:8px 0 4px}h2{font-size:21px;margin:28px 0 8px;color:var(--brass)}
+a{color:var(--brass)}p,li{max-width:65ch}.muted{color:var(--muted)}
+.back{display:inline-block;margin-bottom:8px}

@@ -1,0 +1,11 @@
+{
+  "appId": "com.apotheosis.ginxiii",
+  "appName": "Gin XIII",
+  "webDir": "www",
+  "backgroundColor": "#0e2b21",
+  "ios": { "contentInset": "never", "backgroundColor": "#0e2b21", "limitsNavigationsToAppBoundDomains": false },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 600, "backgroundColor": "#0e2b21", "showSpinner": false },
+    "StatusBar": { "style": "DARK", "backgroundColor": "#0e2b21", "overlaysWebView": true }
+  }
+}
