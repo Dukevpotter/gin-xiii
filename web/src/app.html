@@ -123,7 +123,8 @@ label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
 .card.joker{color:#5b2a86;background:linear-gradient(160deg,#fbf6ea 0%,#f1e6fb 100%)}
 .card.joker .side{position:absolute;top:calc(var(--cw)*.06);left:calc(var(--cw)*.07);display:flex;flex-direction:column;align-items:center;font-family:var(--body);font-weight:800;font-size:calc(var(--cw)*.16);line-height:1.02;color:#5b2a86}
 .card.joker .jester{position:absolute;left:24%;right:4%;top:14%;bottom:20%;display:grid;place-items:center}
-.card.joker .jester svg{width:100%;height:100%}
+.card.joker .jester svg,.card.joker .jester img{width:100%;height:100%;object-fit:contain}
+.card.joker .jstar{font-size:calc(var(--cw)*.62);line-height:1;color:#5b2a86;text-shadow:0 0 0 #d9a63e,1px 1px 0 #d9a63e}
 .card.sel{transform:translateY(-12px);box-shadow:0 0 0 3px #59b3ff,0 8px 14px rgba(0,0,0,.4)}
 .card.fresh{outline:2px dashed #59b3ff;outline-offset:2px}
 
@@ -824,13 +825,13 @@ const act = {
 };
 
 /* ---------- render ---------- */
-const JESTER_SVG = '<svg viewBox="0 0 40 44" xmlns="http://www.w3.org/2000/svg"><path d="M8 24 C6 14 2 10 1 6 C7 7 11 12 13 17 C14 9 17 4 20 1 C23 4 26 9 27 17 C29 12 33 7 39 6 C38 10 34 14 32 24 Z" fill="#7b3fb0"/><path d="M13 17 C14 9 17 4 20 1 C23 4 26 9 27 17 L24 24 L16 24 Z" fill="#c8323a"/><circle cx="1.6" cy="6" r="2.4" fill="#d9a63e"/><circle cx="20" cy="1.8" r="2.4" fill="#d9a63e"/><circle cx="38.4" cy="6" r="2.4" fill="#d9a63e"/><path d="M7 23 H33 V26 H7 Z" fill="#d9a63e"/><ellipse cx="20" cy="33" rx="10" ry="10.5" fill="#f7e3c8" stroke="#5b2a86" stroke-width="1"/><circle cx="16.3" cy="31" r="1.4" fill="#2a1a3a"/><circle cx="23.7" cy="31" r="1.4" fill="#2a1a3a"/><path d="M14.5 36 Q20 41 25.5 36" fill="none" stroke="#c8323a" stroke-width="1.6" stroke-linecap="round"/><circle cx="13.3" cy="35" r="1.5" fill="#f3a7a7" opacity=".8"/><circle cx="26.7" cy="35" r="1.5" fill="#f3a7a7" opacity=".8"/></svg>';
+const JOKER_ART = '<span class="jstar">★</span>';
 function cardHTML(c, wr, o = {}){
   const p = parse(c);
   const wild = isWildP(p, wr);
   const cls = ['card', p.s === 'H' || p.s === 'D' ? 'red' : '', p.r === 0 ? 'joker' : '', wild ? 'wild' : '', o.sel ? 'sel' : '', o.fresh ? 'fresh' : ''].join(' ');
   const inner = p.r === 0
-    ? `<span class="side" aria-hidden="true">J<br>O<br>K<br>E<br>R</span><span class="jester" aria-hidden="true">${JESTER_SVG}</span>`
+    ? `<span class="side" aria-hidden="true">J<br>O<br>K<br>E<br>R</span><span class="jester" aria-hidden="true">${JOKER_ART}</span>`
     : `<span class="tl">${RANK_LBL[p.r]}<small>${SUIT_SYM[p.s]}</small></span><span class="mid">${SUIT_SYM[p.s]}</span>`;
   const label = (p.r === 0 ? 'Joker' : RANK_LBL[p.r] + ' of ' + {S:'spades',H:'hearts',D:'diamonds',C:'clubs'}[p.s]) + (wild ? ', wild' : '');
   if (o.button) return `<button class="${cls}" data-act="sel" data-card="${c}" aria-pressed="${o.sel ? 'true' : 'false'}" aria-label="${label}">${inner}</button>`;
