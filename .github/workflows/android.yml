@@ -7,6 +7,8 @@ on:
     branches: [main]
     paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -14,6 +16,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+      - name: Set version number from the run number
+        run: sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/" android/app/build.gradle && grep versionCode android/app/build.gradle
       - name: Build the bundle
         run: cd android && chmod +x gradlew && ./gradlew --no-daemon bundleRelease
       - name: Sign the bundle
@@ -27,7 +31,15 @@ jobs:
           echo "$KS" | base64 --decode > "$RUNNER_TEMP/upload.keystore"
           jarsigner -keystore "$RUNNER_TEMP/upload.keystore" -storepass "$KS_PASS" -keypass "$KEY_PASS" "$AAB" ginxiii
           cp "$AAB" gin-xiii.aab
+          keytool -list -v -keystore "$RUNNER_TEMP/upload.keystore" -storepass "$KS_PASS" | grep -E "SHA256" || true
       - uses: actions/upload-artifact@v4
         with:
           name: gin-xiii-android
           path: gin-xiii*.aab
+      - name: Save the signed bundle to the android-builds branch
+        run: |
+          [ -f gin-xiii.aab ] || exit 0
+          mkdir /tmp/out && cp gin-xiii.aab /tmp/out/gin-xiii-${{ github.run_number }}.aab && cd /tmp/out
+          git init -q -b android-builds && git add . 
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Signed bundle, build ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-builds
