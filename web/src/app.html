@@ -185,6 +185,8 @@ select option{color:#111}
 .msg{border:1px solid var(--line);border-radius:12px;padding:12px;background:rgba(0,0,0,.18)}
 .msg.new{border-color:var(--brass)}
 .danger{background:#8c1d18;color:#fff;border-color:transparent}
+.turnbanner{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);z-index:40;background:var(--brass);color:#1d1404;border:0;border-radius:999px;padding:12px 18px;font-family:inherit;font-weight:700;font-size:15px;line-height:1.25;box-shadow:0 8px 24px rgba(0,0,0,.45);width:max-content;max-width:92vw;cursor:pointer}
+.turnbanner[hidden]{display:none}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2a1d05;color:#f6d68e;border:1px solid var(--brass);padding:10px 14px;border-radius:10px;font-weight:600;z-index:30;max-width:90vw;text-align:center}
 .linkbtn{background:none;border:0;color:var(--brass);font-weight:600;padding:4px 0;text-decoration:underline}
 .gbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:#fff;color:#1f1f1f;border:0;border-radius:10px;padding:12px;font-weight:700}
@@ -306,7 +308,7 @@ function startApp(){
   if (appStarted) return; appStarted = true;
   const timer = setTimeout(() => { if (!gamesLoaded){ loadNote = "The game server isn't answering yet. Check your connection."; render(); } }, 10000);
   unsubGames = db.collection('games').orderBy('created','desc').limit(30).onSnapshot(s => {
-    games = s.docs.map(d => d.data()); gamesLoaded = true; if (!s.metadata.fromCache){ clearTimeout(timer); loadNote = ''; } render();
+    games = s.docs.map(d => d.data()); gamesLoaded = true; checkAlerts(); if (pendingAlert){ const pg = games.find(x => x.id === pendingAlert); pendingAlert = null; if (pg){ const a = myAction(pg); if (a) showTurnBanner(pg.id, (a.kind === 'deal' ? 'Your deal at ' : 'Your turn at ') + (pg.name || 'a family table')); } } if (!s.metadata.fromCache){ clearTimeout(timer); loadNote = ''; } render();
   }, err => { clearTimeout(timer); gamesLoaded = true; loadNote = "Couldn't load games. Close and reopen the app to try again."; render(); });
   window.addEventListener('hashchange', route);
   ensureProfile();
@@ -545,10 +547,72 @@ function openGame(id){
 }
 function turnAlert(){
   const mine = !!(G && G.status === 'playing' && G.players && G.players[G.turn] === me);
-  if (mine && !wasMyTurn) haptic('turn');
+  if (mine && !wasMyTurn){ if (solo) haptic('turn'); else if (alertPref() !== 'off'){ haptic('turn'); if (alertPref() === 'sound') chime(); } }
   document.title = mine ? 'Your turn · Gin XIII' : 'Gin XIII';
   wasMyTurn = mine;
 }
+/* ---------- your-turn alerts across all family tables (free: works while the app is open) ---------- */
+function alertPref(){ return lsGet('gin13-alerts') || 'sound'; }
+let audioCtx = null;
+function chime(){
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const t0 = audioCtx.currentTime;
+    [[784, 0], [1047, 0.14]].forEach(([f, d]) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.25, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.35);
+      o.connect(g).connect(audioCtx.destination); o.start(t0 + d); o.stop(t0 + d + 0.4);
+    });
+  } catch(e){}
+}
+/* The browser only lets a page make sound after you've tapped it once; unlock on the first tap. */
+document.addEventListener('pointerdown', () => { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch(e){} }, { once: true });
+function myAction(g){
+  if (!g || !me || !g.players || !g.players.includes(me)) return null;
+  if (g.status === 'playing' && g.players[g.turn] === me) return { kind: 'turn', key: g.id + ':t:' + g.handNo + ':' + (g.rev || 0) };
+  if (g.status === 'handover' && g.players[(g.dealer + 1) % g.players.length] === me) return { kind: 'deal', key: g.id + ':d:' + g.handNo };
+  return null;
+}
+let alertSeen = null, pendingAlert = null;
+function checkAlerts(){
+  if (!me) return;
+  const now = new Set(); let fresh = null;
+  for (const g of games){
+    const a = myAction(g); if (!a) continue;
+    now.add(g.id);
+    if (alertSeen && !alertSeen.has(g.id)) fresh = fresh || Object.assign({ g }, a);
+  }
+  const first = alertSeen === null;
+  alertSeen = now;
+  if (first){ if (now.size && !gameId) pendingAlert = [...now][0]; return; }
+  if (!fresh) return;
+  const g = fresh.g, name = g.name || 'a family table';
+  const msg = fresh.kind === 'deal' ? `Your deal at ${name}` : `Your turn at ${name}`;
+  if (alertPref() !== 'off' && g.id !== gameId){ haptic('turn'); if (alertPref() === 'sound') chime(); }
+  if (g.id !== gameId) showTurnBanner(g.id, msg);
+  if (document.hidden && alertPref() !== 'off') backgroundNote(msg, g.id);
+}
+function showTurnBanner(id, msg){
+  let el = document.getElementById('turnbanner');
+  if (!el){ el = document.createElement('button'); el.id = 'turnbanner'; el.className = 'turnbanner'; document.body.appendChild(el);
+    el.addEventListener('click', () => { const gid = el.dataset.id; el.hidden = true; location.hash = 'game-' + gid; }); }
+  el.dataset.id = id; el.textContent = msg + ' · Tap to play'; el.hidden = false;
+  clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 12000);
+}
+/* Best effort: if the app is still running behind another app (Android usually allows this for a few minutes), show a notification. */
+function backgroundNote(msg, id){
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted' || !navigator.serviceWorker) return;
+    navigator.serviceWorker.ready.then(r => r.showNotification('Gin XIII', { body: msg, tag: 'turn-' + id, icon: '/icon-192.png', badge: '/icon-192.png', data: { url: '/#game-' + id }, vibrate: [120, 60, 120] })).catch(() => {});
+  } catch(e){}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !me) return;
+  const g = games.find(x => myAction(x) && x.id !== gameId);
+  if (g){ const a = myAction(g); showTurnBanner(g.id, (a.kind === 'deal' ? 'Your deal at ' : 'Your turn at ') + (g.name || 'a family table')); }
+});
 function closeGame(){
   if (unsubGame) unsubGame(); if (unsubSeats) unsubSeats(); if (unsubReactions) unsubReactions(); unsubReactions = null; showReact = false;
   unsubGame = unsubSeats = null; gameId = null; G = null; seats = []; showScores = false; solo = false;
@@ -919,6 +983,10 @@ function renderProfile(){
       <p class="hint">Ranks: Rookie, Regular (950+), Card Shark (1050+), Gin Master (1150+), Legend (1250+). Everyone starts at 1000.</p></div>
     <div class="panel"><label for="nick">Your name at the table</label><input type="text" id="nick" maxlength="20" value="${esc(nick)}">
       <div class="row" style="margin-top:10px"><button class="btn" data-act="rename">Save name</button></div></div>
+    <div class="panel"><h3 style="font-size:17px;margin-bottom:8px">Your-turn alerts</h3>
+      <p class="muted" style="margin:0 0 10px">When it's your turn or your deal at a family table, Gin XIII buzzes and shows a banner while the app is open.</p>
+      <div class="row">${[['sound','Sound + buzz'],['buzz','Buzz only'],['off','Off']].map(([v,l]) => `<button class="btn small ${alertPref() === v ? 'primary' : ''}" data-act="alertpref" data-v="${v}" aria-pressed="${alertPref() === v}">${l}</button>`).join('')}</div>
+      ${!NATIVE && 'Notification' in window ? (Notification.permission === 'granted' ? '<p class="hint">Background alerts are on. If Gin XIII is still running behind another app, you may get a notification too.</p>' : Notification.permission === 'default' ? '<p class="hint" style="margin-bottom:6px">On Android you can also get a notification if Gin XIII is still running behind another app. Phones pause apps after a few minutes, so this isn\'t guaranteed.</p><button class="btn small" data-act="notifyperm">Allow background alerts</button>' : '') : ''}</div>
     <div class="panel"><h3 style="font-size:17px;margin-bottom:8px">Account</h3>
       <p class="muted" style="margin:0 0 10px">Signed in as ${esc((authUser && authUser.email) || 'player')}</p>
       <div class="row"><a class="btn" href="#contact">Contact us</a><button class="btn" data-act="signout">Sign out</button></div>
@@ -1201,6 +1269,8 @@ app.addEventListener('click', e => {
   if (t.dataset.act === 'closescores' && e.target.closest('[data-stop]') && !e.target.closest('button')) return;
   const a = t.dataset.act;
   if (a === 'open') location.hash = 'game-' + t.dataset.id;
+  else if (a === 'alertpref'){ lsSet('gin13-alerts', t.dataset.v); if (t.dataset.v !== 'off'){ haptic('turn'); if (t.dataset.v === 'sound') chime(); } render(); }
+  else if (a === 'notifyperm'){ try { Notification.requestPermission().then(() => render()); } catch(e){} }
   else if (a === 'home'){ if (location.hash) location.hash = ''; else closeGame(); }
   else if (a === 'create') act.create();
   else if (a === 'join') act.join();
