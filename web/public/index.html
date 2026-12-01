@@ -52,6 +52,10 @@ label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
 .masthead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:8px 0 18px}
 .logo{font-size:44px;font-weight:800;letter-spacing:-.02em;line-height:.9}
 .logo span{color:var(--brass)}
+.brandrow{display:flex;align-items:center;gap:14px}
+.brandicon{width:64px;height:64px;border-radius:14px;flex:none;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.boot{min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.boot img{width:120px;height:120px;border-radius:26px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .ladder{display:grid;grid-template-columns:repeat(13,1fr);gap:3px;margin-top:10px}
 .ladder div{font-family:var(--display);font-weight:600;font-size:11px;text-align:center;padding:2px 0;border-radius:4px;background:rgba(244,237,220,.07)}
 .ladder div.on{background:var(--brass);color:#2a1d05}
@@ -187,11 +191,11 @@ select option{color:#111}
 .linkbtn{background:none;border:0;color:var(--brass);font-weight:600;padding:4px 0;text-decoration:underline}
 .field{display:grid;gap:6px;margin-bottom:10px}
 .banner{font-family:var(--display);font-size:26px;font-weight:800;color:var(--brass)}
-@media (max-width:420px){.logo{font-size:38px}.card{--cw:48px}.pile .card{--cw:58px}}
+@media (max-width:420px){.brandicon{width:52px;height:52px;border-radius:12px}.logo{font-size:38px}.card{--cw:48px}.pile .card{--cw:58px}}
 </style>
 </head>
 <body>
-<div id="app" class="wrap"><p class="muted">Shuffling…</p></div>
+<div id="app" class="wrap"><div class="boot"><img src="/icon-512.png" alt="Gin XIII"><p class="muted">Shuffling…</p></div></div>
 <div id="toast" class="toast" hidden></div>
 <script src="/__/firebase/10.12.2/firebase-app-compat.js"></script>
 <script src="/__/firebase/10.12.2/firebase-auth-compat.js"></script>
@@ -1412,7 +1416,7 @@ function ladderHTML(cur){
 function render(){
   const f = document.activeElement && document.activeElement.id;
   let html;
-  if (mode === 'loading') html = `<p class="muted">Shuffling…</p>`;
+  if (mode === 'loading') html = `<div class="boot"><img src="/icon-512.png" alt="Gin XIII"><p class="muted">Shuffling…</p></div>`;
   else if (mode === 'nodb') html = renderHome(true);
   else if (mode === 'signin') html = renderSignIn();
   else if (mode === 'checking') html = brand() + '<p class="muted">Signing you in…</p>';
@@ -1504,7 +1508,7 @@ function renderSoloSetup(back){
   </div>`;
 }
 function brand(right){
-  return `<div class="masthead"><div><div class="logo">Gin <span>XIII</span></div><div class="muted" style="margin-top:6px">Ace through King. Wild by the hand.</div></div>${right || ''}</div>`;
+  return `<div class="masthead"><div class="brandrow"><img class="brandicon" src="/icon-192.png" alt=""><div><div class="logo">Gin <span>XIII</span></div><div class="muted" style="margin-top:6px">Ace through King. Wild by the hand.</div></div></div>${right || ''}</div>`;
 }
 function installHTML(){
   if (standalone) return '';
