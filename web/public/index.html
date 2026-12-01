@@ -120,11 +120,10 @@ label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
 .card .mid{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--cw)*.5);padding-top:calc(var(--cw)*.15)}
 .card.wild{box-shadow:0 0 0 2px var(--brass),0 2px 6px rgba(0,0,0,.35)}
 .card.wild::after{content:"WILD";position:absolute;bottom:2px;left:0;right:0;text-align:center;font-family:var(--body);font-size:calc(var(--cw)*.15);font-weight:800;letter-spacing:.05em;color:#9a6c12}
-.card.joker{color:#5b2a86;background:linear-gradient(160deg,#fbf6ea 0%,#f1e6fb 100%)}
-.card.joker .side{position:absolute;top:calc(var(--cw)*.06);left:calc(var(--cw)*.07);display:flex;flex-direction:column;align-items:center;font-family:var(--body);font-weight:800;font-size:calc(var(--cw)*.16);line-height:1.02;color:#5b2a86}
-.card.joker .jester{position:absolute;left:24%;right:4%;top:14%;bottom:20%;display:grid;place-items:center}
-.card.joker .jester svg,.card.joker .jester img{width:100%;height:100%;object-fit:contain}
-.card.joker .jstar{font-size:calc(var(--cw)*.62);line-height:1;color:#5b2a86;text-shadow:0 0 0 #d9a63e,1px 1px 0 #d9a63e}
+.card.joker{background:#fff center/100% 100% no-repeat;color:#111}
+.card.joker.j0{background-image:url(/cards/Joker1.png)}
+.card.joker.j1{background-image:url(/cards/Joker2.png)}
+.card.joker.wild::after{background:rgba(255,255,255,.85);border-radius:0 0 7px 7px}
 .card.sel{transform:translateY(-12px);box-shadow:0 0 0 3px #59b3ff,0 8px 14px rgba(0,0,0,.4)}
 .card.fresh{outline:2px dashed #59b3ff;outline-offset:2px}
 
@@ -1464,13 +1463,12 @@ const act = {
 };
 
 /* ---------- render ---------- */
-const JOKER_ART = '<span class="jstar">★</span>';
 function cardHTML(c, wr, o = {}){
   const p = parse(c);
   const wild = isWildP(p, wr);
-  const cls = ['card', p.s === 'H' || p.s === 'D' ? 'red' : '', p.r === 0 ? 'joker' : '', wild ? 'wild' : '', o.sel ? 'sel' : '', o.fresh ? 'fresh' : ''].join(' ');
+  const cls = ['card', p.s === 'H' || p.s === 'D' ? 'red' : '', p.r === 0 ? 'joker j' + (p.d % 2) : '', wild ? 'wild' : '', o.sel ? 'sel' : '', o.fresh ? 'fresh' : ''].join(' ');
   const inner = p.r === 0
-    ? `<span class="side" aria-hidden="true">J<br>O<br>K<br>E<br>R</span><span class="jester" aria-hidden="true">${JOKER_ART}</span>`
+    ? ``
     : `<span class="tl">${RANK_LBL[p.r]}<small>${SUIT_SYM[p.s]}</small></span><span class="mid">${SUIT_SYM[p.s]}</span>`;
   const label = (p.r === 0 ? 'Joker' : RANK_LBL[p.r] + ' of ' + {S:'spades',H:'hearts',D:'diamonds',C:'clubs'}[p.s]) + (wild ? ', wild' : '');
   if (o.button) return `<button class="${cls}" data-act="sel" data-card="${c}" aria-pressed="${o.sel ? 'true' : 'false'}" aria-label="${label}">${inner}</button>`;
