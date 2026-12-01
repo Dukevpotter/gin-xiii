@@ -1,4 +1,4 @@
-# Builds the iPhone app on a GitHub Mac. Without Apple secrets it only checks that the app compiles.
+# Builds the iPhone app on a GitHub Mac and, when the Apple secrets are set, uploads it to TestFlight. Without them it only checks that the app compiles.
 # With these secrets it also uploads a build to TestFlight:
 #   APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, and ASC_KEY_P8 (paste the whole .p8 file text) or ASC_KEY_P8_BASE64
 name: iPhone app
