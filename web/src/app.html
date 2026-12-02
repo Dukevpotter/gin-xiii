@@ -263,8 +263,8 @@ function haptic(kind){
 /* In the phone app, Firebase's setup comes from our site at startup and is kept for offline use. */
 async function nativeFirebaseInit(){
   if (!NATIVE || (window.firebase && firebase.apps && firebase.apps.length)) return;
-  let cfg = null;
-  try { const r = await fetch(SITE + '/__/firebase/init.json', { cache: 'no-store' }); if (r.ok){ cfg = await r.json(); lsSet('gin13-fbcfg', JSON.stringify(cfg)); } } catch(e){}
+  let cfg = window.__FBCFG || null;
+  if (!cfg) try { const r = await fetch(SITE + '/__/firebase/init.json', { cache: 'no-store' }); if (r.ok){ cfg = await r.json(); lsSet('gin13-fbcfg', JSON.stringify(cfg)); } } catch(e){}
   if (!cfg){ try { cfg = JSON.parse(lsGet('gin13-fbcfg') || 'null'); } catch(e){} }
   if (cfg && window.firebase) firebase.initializeApp(cfg);
 }
