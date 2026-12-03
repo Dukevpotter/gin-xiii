@@ -191,6 +191,7 @@ select option{color:#111}
 .turnbanner[hidden]{display:none}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2a1d05;color:#f6d68e;border:1px solid var(--brass);padding:10px 14px;border-radius:10px;font-weight:600;z-index:30;max-width:90vw;text-align:center}
 .linkbtn{background:none;border:0;color:var(--brass);font-weight:600;padding:4px 0;text-decoration:underline}
+.applebtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;background:#000;color:#fff;border:0;border-radius:10px;padding:12px;font:600 17px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;margin-bottom:10px}
 .gbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:#fff;color:#1f1f1f;border:0;border-radius:10px;padding:12px;font-weight:700}
 .linkbtn{background:none;border:0;color:var(--brass);font-weight:600;padding:4px 0;text-decoration:underline}
 .field{display:grid;gap:6px;margin-bottom:10px}
@@ -891,6 +892,7 @@ let inbox = [], unsubInbox = null, deleteStep = 0, reauthPw = '', ageMonth = '',
 let authUser = null, authMode = 'signin', authEmail = '', authPw = '', authName = '', famCode = '', appStarted = false, unsubGames = null;
 let installEvt = null, wasMyTurn = false;
 const SITE = 'https://gin-xiii.firebaseapp.com';
+const ALOGO = '<svg width="17" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true" style="margin-top:-3px"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 function haptic(kind){
   try {
@@ -1019,8 +1021,36 @@ function stopApp(){
   window.removeEventListener('hashchange', route);
   if (gameId) closeGame();
 }
+// iPhone app: native Google / Apple sheets hand back a token, which signs in to Firebase here.
+async function nativeCred(kind){
+  const P = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.FirebaseAuthentication;
+  if (!P) throw { code: 'native/unavailable' };
+  if (kind === 'apple'){
+    const r = await P.signInWithApple({ skipNativeAuth: true });
+    const c = r && r.credential;
+    return { cred: new firebase.auth.OAuthProvider('apple.com').credential({ idToken: c.idToken, rawNonce: c.nonce }), name: r && r.user && r.user.displayName };
+  }
+  const r = await P.signInWithGoogle({ skipNativeAuth: true });
+  const c = r && r.credential;
+  return { cred: firebase.auth.GoogleAuthProvider.credential(c.idToken, c.accessToken || null) };
+}
+function nativeCancelled(e){ const m = String((e && (e.message || e.code)) || e || '').toLowerCase(); return /cancel|1001|-5\b/.test(m); }
 const auth = {
+  async native(kind){
+    authError = ''; busy = true; render();
+    try {
+      const { cred, name } = await nativeCred(kind);
+      const res = await firebase.auth().signInWithCredential(cred);
+      if (name && res.user && !res.user.displayName) { try { await res.user.updateProfile({ displayName: name }); } catch(e){} }
+    } catch(e){
+      if (nativeCancelled(e)) authError = '';
+      else if (e && e.code === 'auth/account-exists-with-different-credential') authErr('That email already has a Gin XIII account. Sign in the way you did before (Google, Apple or email and password).');
+      else authErr(authMsg(e));
+    }
+    busy = false; render();
+  },
   async google(){
+    if (NATIVE) return auth.native('google');
     authError = '';
     const p = new firebase.auth.GoogleAuthProvider();
     p.setCustomParameters({ prompt: 'select_account' });
@@ -1110,11 +1140,12 @@ const auth = {
   async reauth(kind){
     const u = firebase.auth().currentUser; if (!u) return;
     try {
-      if (kind === 'google') await u.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
+      if ((kind === 'google' || kind === 'apple') && NATIVE) await u.reauthenticateWithCredential((await nativeCred(kind)).cred);
+      else if (kind === 'google') await u.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
       else await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, reauthPw));
       reauthPw = ''; deleteStep = 3; render();
       await wipeAccount(false);
-    } catch(e){ toast(e && e.code === 'auth/popup-closed-by-user' ? 'Sign-in was closed.' : "That didn't work. Try again."); }
+    } catch(e){ toast((e && e.code === 'auth/popup-closed-by-user') || nativeCancelled(e) ? 'Sign-in was closed.' : "That didn't work. Try again."); }
   },
   deleteAccount(){
     if (deleteStep === 0){ deleteStep = 1; render(); return; }
@@ -1639,7 +1670,7 @@ function deleteHTML(){
   if (deleteStep === 1) return `<div class="coach warn"><b>Delete your account?</b><p>This removes your profile, rating, record and sign-in, and takes your name off past games. It can't be undone.</p><div class="row"><button class="btn danger" data-act="deleteAccount">Yes, delete everything</button><button class="btn" data-act="cancelDelete">Keep my account</button></div></div>`;
   if (deleteStep === 2){
     const pw = authUser && authUser.providerData && authUser.providerData.some(x => x.providerId === 'password');
-    return `<div class="coach warn"><b>Confirm it's you</b><p>For your security, sign in once more to finish deleting.</p>${pw ? `<div class="field"><label for="reauthpw">Password</label><input type="password" id="reauthpw" autocomplete="current-password"></div><button class="btn danger" data-act="reauthPw">Confirm and delete</button>` : `<button class="gbtn" data-act="reauthGoogle">${GLOGO} Confirm with Google and delete</button>`}<div class="row" style="margin-top:8px"><button class="btn small" data-act="cancelDelete">Cancel</button></div></div>`;
+    return `<div class="coach warn"><b>Confirm it's you</b><p>For your security, sign in once more to finish deleting.</p>${pw ? `<div class="field"><label for="reauthpw">Password</label><input type="password" id="reauthpw" autocomplete="current-password"></div><button class="btn danger" data-act="reauthPw">Confirm and delete</button>` : (authUser && authUser.providerData && authUser.providerData.some(x => x.providerId === 'apple.com') && NATIVE ? `<button class="applebtn" data-act="reauthApple">${ALOGO} Confirm with Apple and delete</button>` : `<button class="gbtn" data-act="reauthGoogle">${GLOGO} Confirm with Google and delete</button>`)}<div class="row" style="margin-top:8px"><button class="btn small" data-act="cancelDelete">Cancel</button></div></div>`;
   }
   return `<p class="muted">Deleting your account…</p>`;
 }
@@ -1668,8 +1699,9 @@ function renderSignIn(){
     ${installHTML()}
     <div class="panel">
       <h2 style="font-size:22px;margin-bottom:12px">${create ? 'Make your account' : 'Sign in to play'}</h2>
-      ${NATIVE ? '' : `<button class="gbtn" data-act="google">${GLOGO} Continue with Google</button>
-      <p class="muted" style="text-align:center;margin:14px 0">or use your email</p>`}
+      ${NATIVE ? `<button class="applebtn" data-act="apple" ${busy ? 'disabled' : ''}>${ALOGO} Sign in with Apple</button>` : ''}
+      <button class="gbtn" data-act="google" ${busy ? 'disabled' : ''}>${GLOGO} Continue with Google</button>
+      <p class="muted" style="text-align:center;margin:14px 0">or use your email</p>
       ${create ? `<div class="field"><label for="aname">Your name at the table</label><input type="text" id="aname" maxlength="20" autocomplete="nickname" value="${esc(authName)}"></div>` : ''}
       <div class="field"><label for="aemail">Email</label><input type="email" id="aemail" autocomplete="email" inputmode="email" value="${esc(authEmail)}"></div>
       <div class="field"><label for="apw">Password</label><input type="password" id="apw" autocomplete="${create ? 'new-password' : 'current-password'}" value="${esc(authPw)}"></div>
@@ -1957,6 +1989,8 @@ app.addEventListener('click', e => {
   else if (a === 'deleteAccount') auth.deleteAccount();
   else if (a === 'cancelDelete'){ deleteStep = 0; render(); }
   else if (a === 'reauthGoogle') auth.reauth('google');
+  else if (a === 'reauthApple') auth.reauth('apple');
+  else if (a === 'apple') auth.native('apple');
   else if (a === 'reauthPw') auth.reauth('pw');
   else if (a === 'invite') act.invite();
   else if (a === 'toggleReact'){ showReact = !showReact; render(); }

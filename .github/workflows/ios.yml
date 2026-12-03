@@ -5,7 +5,7 @@ name: iPhone app
 on:
   push:
     branches: [main]
-    paths: ['web/**', 'ios-app/**', '.github/workflows/ios.yml']
+    paths: ['web/**', 'ios-app/**', 'tools/ios-signing.py', '.github/workflows/ios.yml']
   workflow_dispatch:
 jobs:
   build:
@@ -53,15 +53,15 @@ jobs:
           set -o pipefail
           if [ -z "$ASC_KEY_ID" ] || { [ -z "$ASC_KEY_P8" ] && [ -z "$ASC_KEY_P8_BASE64" ]; }; then echo "::notice::Apple secrets not set yet; compile check only."; exit 0; fi
           if [ -n "$ASC_KEY_P8" ]; then printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"; else echo "$ASC_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"; fi
-          AUTH="-allowProvisioningUpdates -authenticationKeyPath $RUNNER_TEMP/AuthKey.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+          AUTH="-authenticationKeyPath $RUNNER_TEMP/AuthKey.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+          # Create the distribution certificate + App Store profile (with Sign in with Apple) through the API key.
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install --quiet pyjwt cryptography
+          ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" TEAM_ID="$TEAM_ID" python3 tools/ios-signing.py
           xcodebuild -project ios-app/ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
-            DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION=${{ github.run_number }} \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" -disableAutomaticPackageResolution \
-            archive | tail -40
-          # The archive is built unsigned (the team has no test devices, so no development profile can exist);
-          # the export step signs it with an Apple-managed distribution certificate and uploads it.
-          sed "s/TEAM_ID_HERE/$TEAM_ID/" ios-app/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
+            archive 2>&1 | tail -40
+          codesign -d --entitlements :- "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app" 2>/dev/null | grep -A2 applesignin || { echo "::error::Sign in with Apple entitlement missing"; exit 1; }
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" $AUTH 2>&1 | grep -vE "^\s*$" | tail -60
