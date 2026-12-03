@@ -18,6 +18,7 @@ for i in 1 2 3 4 5 6; do
 done
 grep -q REVERSED_CLIENT_ID GoogleService-Info.plist && echo "plist has Google client: yes" || echo "plist has Google client: NO"
 SHA=$(gh api repos/$R/contents/ios-app/ios/App/App/GoogleService-Info.plist -q .sha 2>/dev/null || true)
+[[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || SHA=""
 gh api -X PUT repos/$R/contents/ios-app/ios/App/App/GoogleService-Info.plist -f message="Add Firebase iOS config (GoogleService-Info.plist)" -f content="$(base64 -w0 GoogleService-Info.plist)" ${SHA:+-f sha=$SHA} -q .commit.sha
 TOKEN=$(gcloud auth print-access-token)
 H=(-H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: $P" -H "Content-Type: application/json")
