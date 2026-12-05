@@ -926,7 +926,7 @@ function authMsg(e){
 async function init(){
   await nativeFirebaseInit();
   if (!window.firebase || !firebase.apps || !firebase.apps.length){ mode = 'nodb'; render(); return; }
-  try { firebase.firestore().settings({ ignoreUndefinedProperties: true, experimentalAutoDetectLongPolling: true, merge: true }); } catch(e){}
+  try { firebase.firestore().settings(NATIVE ? { ignoreUndefinedProperties: true, experimentalForceLongPolling: true, merge: true } : { ignoreUndefinedProperties: true, experimentalAutoDetectLongPolling: true, merge: true }); } catch(e){}
   db = firebase.firestore();
   if (!NATIVE && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   if (NATIVE){ try { await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch(e){} }
@@ -1202,7 +1202,11 @@ function openGame(id){
   if (gameId === id && !solo) return;
   closeGame(); gameId = id; G = null; gameMissing = false; seats = []; sel.clear();
   unsubGame = db.doc('games/' + id).onSnapshot(s => {
-    G = s.exists ? s.data() : null;
+    const d = s.exists ? s.data() : null;
+    serverG = d;
+    if (d && G && pendingMove && (d.rev || 0) < (G.rev || 0)) return; // our own move is already on screen; wait for the server to catch up
+    if (d && G && G.id === d.id && (d.rev || 0) < (G.rev || 0) && !s.metadata.fromCache) return; // never step back to an older copy
+    G = d;
     gameMissing = !s.exists && !s.metadata.fromCache;
     if (G && G.players) resolveNames(G.players);
     pruneSel(); turnAlert(); render(); scheduleBots(); recordFinished();
@@ -1287,7 +1291,7 @@ document.addEventListener('visibilitychange', () => {
 });
 function closeGame(){
   if (unsubGame) unsubGame(); if (unsubSeats) unsubSeats(); if (unsubReactions) unsubReactions(); unsubReactions = null; showReact = false;
-  unsubGame = unsubSeats = null; gameId = null; G = null; seats = []; showScores = false; solo = false;
+  unsubGame = unsubSeats = null; gameId = null; G = null; serverG = null; pendingMove = false; seats = []; showScores = false; solo = false;
   clearTimeout(botTimer); botTimer = null; whyFor = null; pendingWarn = null; confirmQuit = false; render();
 }
 function pruneSel(){
@@ -1296,6 +1300,7 @@ function pruneSel(){
 }
 
 /* ---------- writes ---------- */
+let serverG = null, pendingMove = false;
 async function commit(mut, opts = {}){
   if (busy || !G) return false;
   busy = true; if (!opts.quiet) render();
@@ -1306,6 +1311,11 @@ async function commit(mut, opts = {}){
       if (mut(next) !== false){ next.rev = (G.rev || 0) + 1; next.updated = Date.now(); G = next; saveSolo(); ok = true; }
     } else if (db.runTransaction){
       const ref = db.doc('games/' + gameId);
+      if (opts.instant && G){
+        try { const pre = JSON.parse(JSON.stringify(G)); if (mut(pre) !== false){ pre.rev = (G.rev || 0) + 1; pre.updated = Date.now(); G = pre; pendingMove = true; if (!opts.keepSel) sel.clear(); busy = false; render(); busy = true; } }
+        catch(e){ if (e && e.user){ busy = false; toast(e.message); render(); return false; } }
+      }
+      let committed = null;
       await db.runTransaction(async tx => {
         const snap = await tx.get(ref);
         if (!snap.exists) throw E('This game was deleted.');
@@ -1313,14 +1323,17 @@ async function commit(mut, opts = {}){
         const next = JSON.parse(JSON.stringify(cur));
         if (mut(next) === false) return;
         next.rev = (cur.rev || 0) + 1; next.updated = Date.now();
-        tx.set(ref, next); ok = true;
+        tx.set(ref, next); ok = true; committed = next;
       });
+      pendingMove = false;
+      if (committed && gameId && (!serverG || (committed.rev || 0) >= (serverG.rev || 0))) G = committed; // show the saved result now, without waiting for the listener
     } else {
       const next = JSON.parse(JSON.stringify(G));
       if (mut(next) !== false){ next.rev = (G.rev || 0) + 1; next.updated = Date.now(); await db.doc('games/' + gameId).set(next); ok = true; }
     }
     if (ok && !opts.keepSel) sel.clear();
   } catch(e){
+    if (pendingMove){ pendingMove = false; G = serverG; pruneSel(); }
     if (opts.quiet){ busy = false; return false; }
     if (e && e.user) toast(e.message);
     else if (e && e.code === 'permission-denied') toast("That move wasn't allowed. Refresh and try again.");
@@ -1406,13 +1419,13 @@ const act = {
       dealInto(n, 0, randInt(n.players.length));
     });
   },
-  draw(src){ commit(n => { Eng.draw(n, me, src); }); },
-  lay(type, lo){ const cards = [...sel]; commit(n => { Eng.lay(n, me, cards, type, lo); }); },
-  add(meldId, lo){ const cards = [...sel]; commit(n => { Eng.add(n, me, meldId, cards, lo); }); },
+  draw(src){ commit(n => { Eng.draw(n, me, src); }, { instant: !(src !== 'discard' && G && G.drawPile && G.drawPile.length < 2) }); },
+  lay(type, lo){ const cards = [...sel]; commit(n => { Eng.lay(n, me, cards, type, lo); }, { instant: true }); },
+  add(meldId, lo){ const cards = [...sel]; commit(n => { Eng.add(n, me, meldId, cards, lo); }, { instant: true }); },
   swap(meldId){
     const cards = [...sel];
     if (cards.length !== 1) return toast("Pick the one card that takes the wild's place.");
-    commit(n => { Eng.swap(n, me, meldId, cards[0]); }, { keepSel: false });
+    commit(n => { Eng.swap(n, me, meldId, cards[0]); }, { keepSel: false, instant: true });
   },
   discard(force){
     const cards = [...sel];
@@ -1422,7 +1435,7 @@ const act = {
       if (dg.d >= 5){ pendingWarn = { card: cards[0], reasons: dg.reasons, next: dg.next }; render(); return; }
     }
     pendingWarn = null;
-    commit(n => { Eng.discard(n, me, cards[0]); });
+    commit(n => { Eng.discard(n, me, cards[0]); }, { instant: true });
   },
   next(){
     commit(n => {
