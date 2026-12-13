@@ -1,0 +1,18 @@
+# Checks firestore.rules against the local Firestore emulator.
+name: Firestore rules test
+on:
+  workflow_dispatch:
+  push:
+    paths: ['web/firestore.rules', 'web/tests/**']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm i --no-save --legacy-peer-deps firebase-tools@13 @firebase/rules-unit-testing firebase@10
+      - run: npx firebase emulators:exec --only firestore --project demo-gin "node tests/rules.test.mjs"

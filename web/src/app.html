@@ -321,9 +321,22 @@ function authErr(m){ authError = m; render(); }
 function startApp(){
   if (appStarted) return; appStarted = true;
   const timer = setTimeout(() => { if (!gamesLoaded){ loadNote = "The game server isn't answering yet. Check your connection."; render(); } }, 10000);
-  unsubGames = db.collection('games').orderBy('created','desc').limit(30).onSnapshot(s => {
-    games = s.docs.map(d => d.data()); gamesLoaded = true; checkAlerts(); if (pendingAlert){ const pg = games.find(x => x.id === pendingAlert); pendingAlert = null; if (pg){ const a = myAction(pg); if (a) showTurnBanner(pg.id, (a.kind === 'deal' ? 'Your deal at ' : 'Your turn at ') + (pg.name || 'a family table')); } } if (!s.metadata.fromCache){ clearTimeout(timer); loadNote = ''; } render();
-  }, err => { clearTimeout(timer); gamesLoaded = true; loadNote = "Couldn't load games. Close and reopen the app to try again."; render(); });
+  // Only tables you're part of: ones you started, joined, or played at.
+  const lists = {}, fresh = {};
+  const onList = key => s => {
+    lists[key] = s.docs.map(d => d.data()); fresh[key] = !s.metadata.fromCache;
+    const byId = {}; Object.values(lists).forEach(a => a.forEach(g => { byId[g.id] = g; }));
+    games = Object.values(byId).sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, 40);
+    gameListUpdate({ metadata: { fromCache: !(fresh.p && fresh.m && fresh.h) } });
+  };
+  const listErr = () => { clearTimeout(timer); gamesLoaded = true; loadNote = "Couldn't load games. Close and reopen the app to try again."; render(); };
+  const mineQ = (field, op) => db.collection('games').where(field, op, me).limit(40);
+  unsubGames = [mineQ('players', 'array-contains').onSnapshot(onList('p'), listErr),
+    mineQ('members', 'array-contains').onSnapshot(onList('m'), listErr),
+    mineQ('hostId', '==').onSnapshot(onList('h'), listErr)];
+  function gameListUpdate(s){
+    gamesLoaded = true; checkAlerts(); if (pendingAlert){ const pg = games.find(x => x.id === pendingAlert); pendingAlert = null; if (pg){ const a = myAction(pg); if (a) showTurnBanner(pg.id, (a.kind === 'deal' ? 'Your deal at ' : 'Your turn at ') + (pg.name || 'a family table')); } } if (!s.metadata.fromCache){ clearTimeout(timer); loadNote = ''; } render();
+  }
   window.addEventListener('hashchange', route);
   ensureProfile();
   unsubLeaders = db.collection('profiles').orderBy('rating', 'desc').limit(50).onSnapshot(s => { leaders = s.docs.map(d => Object.assign({ uid: d.id }, d.data())); render(); }, () => {});
@@ -387,7 +400,7 @@ function recordSolo(){
   lsSet('gin13-vscpu', JSON.stringify(st)); G.statsRecorded = true; saveSolo();
 }
 function stopApp(){
-  if (unsubGames) unsubGames(); unsubGames = null; appStarted = false; games = []; gamesLoaded = false;
+  if (unsubGames) [].concat(unsubGames).forEach(f => f()); unsubGames = null; appStarted = false; games = []; gamesLoaded = false;
   [unsubLeaders, unsubProfile, unsubInbox].forEach(f => f && f()); unsubLeaders = unsubProfile = unsubInbox = null; myProfile = null; leaders = []; inbox = [];
   window.removeEventListener('hashchange', route);
   if (gameId) closeGame();
@@ -758,7 +771,7 @@ const act = {
     const name = (newName.trim() || `${nick || 'Family'}'s table`).slice(0, 40);
     busy = true; render();
     try {
-      await db.doc('games/' + id).set({ id, name, hostId: me, created: Date.now(), status: 'lobby', rev: 0 });
+      await db.doc('games/' + id).set({ id, name, hostId: me, members: [me], created: Date.now(), status: 'lobby', rev: 0 });
       await db.doc(`games/${id}/seats/${me}`).set({ uid: me, nick: (nick || '').slice(0, 20), joinedAt: Date.now() });
       newName = ''; location.hash = 'game-' + id;
     } catch(e){ toast(e && e.code === 'quota_exceeded' ? 'Too many saved games. Delete a finished one first.' : "Couldn't create the game. Try again."); }
@@ -767,7 +780,10 @@ const act = {
   async join(){
     if (!nick.trim()) return toast('Type the name your family knows you by first.');
     busy = true; render();
-    try { await db.doc(`games/${gameId}/seats/${me}`).set({ uid: me, nick: nick.trim().slice(0, 20), joinedAt: Date.now() }); }
+    try {
+      await db.doc(`games/${gameId}/seats/${me}`).set({ uid: me, nick: nick.trim().slice(0, 20), joinedAt: Date.now() });
+      try { await db.doc('games/' + gameId).update({ members: firebase.firestore.FieldValue.arrayUnion(me) }); } catch(e){}
+    }
     catch(e){ toast("Couldn't join. Check your connection and try again."); }
     busy = false; render();
   },
@@ -946,12 +962,12 @@ function renderHome(noDb){
           const ppl = g.players ? g.players.map(u => (g.nicks && g.nicks[u]) || 'Player').join(', ') : 'Open seats';
           return `<button class="gamerow" data-act="open" data-id="${esc(g.id)}"><span><b>${esc(g.name)}</b><span class="muted" style="font-size:13px">${esc(ppl)}</span></span>${st}</button>`;
         }).join('')}</div>${loadNote ? `<p class="muted">${esc(loadNote)}</p>` : ''}`
-      : `<p class="muted">No tables yet. Start one below and the family can join it.</p>`;
+      : `<p class="muted">No tables yet. Start one below and send the invite, or open an invite someone sent you.</p>`;
   return head + `<div class="stack">
     ${installHTML()}
     <div class="panel"><label for="nick">Your name at the table</label><input type="text" id="nick" maxlength="20" placeholder="Duke" value="${esc(nick)}"></div>
     ${soloPanelHTML()}
-    <section><div class="section-h"><h3>Family tables</h3></div>${list}</section>
+    <section><div class="section-h"><h3>Your tables</h3></div>${list}</section>
     <div class="panel">
       <h3 style="font-size:17px;margin-bottom:10px">Start a new game</h3>
       ${canWrite ? `<label for="gname">Table name</label><input type="text" id="gname" maxlength="40" placeholder="${esc((nick || 'Family') + "'s table")}" value="${esc(newName)}">
