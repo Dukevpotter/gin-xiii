@@ -96,8 +96,7 @@ if info:
     iid = info["id"]
     step("category Games > Card", "PATCH", f"/v1/appInfos/{iid}", {"data": {"type": "appInfos", "id": iid, "relationships": {
         "primaryCategory": {"data": {"type": "appCategories", "id": "GAMES"}},
-        "primarySubcategoryOne": {"data": {"type": "appCategories", "id": "GAMES_CARD"}},
-        "secondaryCategory": {"data": {"type": "appCategories", "id": "GAMES_BOARD"}}}}})
+        "primarySubcategoryOne": {"data": {"type": "appCategories", "id": "GAMES_CARD"}}}}})
     _, locs = call("GET", f"/v1/appInfos/{iid}/appInfoLocalizations")
     for l in locs.get("data", []):
         if l["attributes"]["locale"].startswith("en"):
@@ -109,13 +108,16 @@ if info:
         arid = ar["data"]["id"]
         current = ar["data"]["attributes"]
         print("age rating fields:", ",".join(sorted(current.keys())))
-        BOOLS = {"gambling", "unrestrictedWebAccess", "lootBox", "messagingAndChat", "userGeneratedContent", "advertising",
-                 "ageAssurance", "parentalControls", "healthOrWellnessTopics", "seventeenPlus"}
-        SKIP = {"kidsAgeBand", "ageRatingOverride", "ageRatingOverrideV2", "koreaAgeRatingOverride", "developerAgeRatingInfoUrl"}
+        ENUMS = {"alcoholTobaccoOrDrugUseOrReferences", "contests", "gamblingSimulated", "horrorOrFearThemes",
+                 "matureOrSuggestiveThemes", "medicalOrTreatmentInformation", "profanityOrCrudeHumor",
+                 "sexualContentGraphicAndNudity", "sexualContentOrNudity", "violenceCartoonOrFantasy", "violenceRealistic",
+                 "violenceRealisticProlongedGraphicOrSadistic", "gunsOrOtherWeapons"}
+        SKIP = {"kidsAgeBand", "ageRatingOverride", "ageRatingOverrideV2", "koreaAgeRatingOverride", "developerAgeRatingInfoUrl",
+                "gracRatingClassificationNumber"}
         want = {}
         for k, v in current.items():
             if k in SKIP: continue
-            want[k] = False if (isinstance(v, bool) or k in BOOLS) else "NONE"
+            want[k] = "NONE" if k in ENUMS else False
         step("age rating (all none)", "PATCH", f"/v1/ageRatingDeclarations/{arid}",
              {"data": {"type": "ageRatingDeclarations", "id": arid, "attributes": want}})
     else:
