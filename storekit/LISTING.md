@@ -13,7 +13,7 @@ Owner / seller: **Apotheosis LLC** · Bundle / package ID: **com.apotheosis.ginx
 ## Apple App Store
 - **App name (30 max):** Gin XIII
 - **Subtitle (30 max):** The family card game
-- **Promotional text (170 max):** Thirteen hands, Ace through King, and a new wild card every hand. Play the family online, or practice against Easy, Medium and Hard computer players.
+- **Promotional text (170 max):** Thirteen hands, Ace through King, and a new wild card every hand. Play your family online, or practice against Easy, Medium and Hard computer players.
 - **Keywords (100 max, 90 used):** rummy,gin,card game,family,wild card,13 hands,books,runs,multiplayer,classic,cards,offline
 
 ## Google Play
@@ -26,7 +26,7 @@ Gin XIII is the rummy-style card game our family has passed down for generations
 Every game is 13 hands, one for each card from Ace to King. In hand one Aces are wild, in hand two 2s are wild, all the way up to Kings, and Jokers are always wild. Draw a card, lay down books and runs, play on everyone else's, and be the first to go out. Lowest score after 13 hands wins.
 
 PLAY TOGETHER, ANYWHERE
-• Start a table and invite family with a link
+• Start a private table and invite your family with a link and your group's code
 • Everyone plays from their own phone, in any state
 • Scores add up automatically across all 13 hands
 • Quick reactions like "Nice play!" and "Good game!"
@@ -45,7 +45,7 @@ CLIMB THE RANKINGS
 • Ratings and ranks from Rookie to Legend
 • Win–loss record, times out, double bubbles and best game
 
-Free, no ads, no tracking. Gin XIII is for players 13 and older.
+Sign in with Apple, Google or email. Free, no ads, no tracking. Gin XIII is for players 13 and older.
 
 ## Age rating answers
 - Violence, sexual content, profanity, drugs, horror: **None**
@@ -68,6 +68,10 @@ Not collected: location, contacts, photos, health, financial info, browsing hist
 - Purpose: App functionality, Account management, Developer communications
 - Encrypted in transit: **Yes** · Users can request deletion: **Yes** (in app and at the deletion URL)
 - Ads: **No** · Target audience: **13+** (not designed for children)
+
+## Screenshots
+- apple-6.9in/ (1320×2868) and google-play-phone/ (1080×2160), same four scenes. Play feature graphic: play-feature-graphic-1024x500.png
+- Google Play's description drops "Sign in with Apple" (Android has Google and email only).
 
 ## Notes for App Review (fill in before submitting)
 - Demo account: create a test login (email + password) and enter it in App Store Connect › App Review Information.
