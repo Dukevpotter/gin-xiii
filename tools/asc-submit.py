@@ -50,6 +50,11 @@ elif code == 200:
         url = ta.get("links", {}).get("next")
     print("CHN found:", found)
 
+# Version status
+c, vs = call("GET", f"/v1/apps/{APP_ID}/appStoreVersions?filter[platform]=IOS&limit=5")
+for v in vs.get("data", []):
+    print("version", v["attributes"]["versionString"], v["attributes"].get("appStoreState"), v["attributes"].get("appVersionState"))
+
 # 2. Submit the draft review submission
 c, subs = call("GET", f"/v1/reviewSubmissions?filter[app]={APP_ID}&filter[platform]=IOS&limit=10")
 for s in subs.get("data", []):
