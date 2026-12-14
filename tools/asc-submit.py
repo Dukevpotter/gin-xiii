@@ -25,13 +25,12 @@ if code == 404:
     terrs, url = [], "/v1/territories?limit=200"
     while url:
         c, t = call("GET", url); terrs += [x["id"] for x in t.get("data", [])]; url = t.get("links", {}).get("next")
-    terrs = [t for t in terrs if t != "CHN"]
-    print("territories (no CHN):", len(terrs))
+    print("territories:", len(terrs))
     c, d = call("POST", "/v2/appAvailabilities", {
         "data": {"type": "appAvailabilities", "attributes": {"availableInNewTerritories": False},
                  "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}},
                                    "territoryAvailabilities": {"data": [{"type": "territoryAvailabilities", "id": "${t%d}" % i} for i in range(len(terrs))]}}},
-        "included": [{"type": "territoryAvailabilities", "id": "${t%d}" % i, "attributes": {"available": True},
+        "included": [{"type": "territoryAvailabilities", "id": "${t%d}" % i, "attributes": {"available": t != "CHN"},
                       "relationships": {"territory": {"data": {"type": "territories", "id": t}}}} for i, t in enumerate(terrs)]})
     print("availability created:", c, d.get("err", "")[:600])
 elif code == 200:
