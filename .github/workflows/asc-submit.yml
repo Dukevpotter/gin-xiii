@@ -1,0 +1,20 @@
+# Turns off China mainland and submits the drafted App Store review submission (manual only).
+name: App Store submit
+on:
+  workflow_dispatch:
+    inputs:
+      submit: { description: 'Actually submit (1) or dry run (0)', default: '0' }
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pyjwt cryptography
+      - env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          SUBMIT: ${{ inputs.submit }}
+        run: |
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" python3 tools/asc-submit.py

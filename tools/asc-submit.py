@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Turns off China mainland availability, then submits the drafted App Store review submission.
+Env: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH; SUBMIT=1 to actually submit."""
+import json, os, sys, time, urllib.error, urllib.request
+import jwt
+APP_ID = "6841500762"; API = "https://api.appstoreconnect.apple.com"
+KEY = open(os.environ["ASC_KEY_PATH"]).read()
+def token():
+    n = int(time.time())
+    return jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": n, "exp": n + 900, "aud": "appstoreconnect-v1"}, KEY,
+                      algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
+def call(m, p, b=None):
+    r = urllib.request.Request(p if p.startswith("http") else API + p, method=m, data=json.dumps(b).encode() if b is not None else None,
+                               headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(r) as x:
+            d = x.read(); return x.status, (json.loads(d) if d else {})
+    except urllib.error.HTTPError as e:
+        return e.code, {"err": e.read().decode()[:1500]}
+
+# 1. China mainland off
+code, av = call("GET", f"/v1/apps/{APP_ID}/appAvailabilityV2")
+print("availability", code, str(av.get("err", ""))[:300])
+if code == 200:
+    avid = av["data"]["id"]
+    url = f"/v2/appAvailabilities/{avid}/territoryAvailabilities?limit=200&include=territory"
+    found = False
+    while url:
+        c, ta = call("GET", url)
+        for t in ta.get("data", []):
+            terr = t["relationships"]["territory"]["data"]["id"]
+            if terr == "CHN":
+                found = True
+                print("CHN available:", t["attributes"].get("available"))
+                if t["attributes"].get("available"):
+                    c2, d2 = call("PATCH", f"/v1/territoryAvailabilities/{t['id']}", {"data": {"type": "territoryAvailabilities", "id": t["id"], "attributes": {"available": False}}})
+                    print("CHN off:", c2, d2.get("err", "")[:400])
+        url = ta.get("links", {}).get("next")
+    print("CHN found:", found)
+
+# 2. Submit the draft review submission
+c, subs = call("GET", f"/v1/reviewSubmissions?filter[app]={APP_ID}&filter[platform]=IOS&limit=10")
+for s in subs.get("data", []):
+    print("submission", s["id"], s["attributes"].get("state"))
+draft = next((s for s in subs.get("data", []) if s["attributes"].get("state") in ("READY_FOR_REVIEW",)), None)
+if not draft:
+    sys.exit("no ready submission found")
+if os.environ.get("SUBMIT") == "1":
+    c, d = call("PATCH", f"/v1/reviewSubmissions/{draft['id']}", {"data": {"type": "reviewSubmissions", "id": draft["id"], "attributes": {"submitted": True}}})
+    print("SUBMIT", c, d.get("err", "")[:1500] or d.get("data", {}).get("attributes", {}).get("state"))
