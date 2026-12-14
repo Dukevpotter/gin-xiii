@@ -20,8 +20,21 @@ def call(m, p, b=None):
 
 # 1. China mainland off
 code, av = call("GET", f"/v1/apps/{APP_ID}/appAvailabilityV2")
-print("availability", code, str(av.get("err", ""))[:300])
-if code == 200:
+print("availability", code, str(av.get("err", ""))[:120].replace("\n"," "))
+if code == 404:
+    terrs, url = [], "/v1/territories?limit=200"
+    while url:
+        c, t = call("GET", url); terrs += [x["id"] for x in t.get("data", [])]; url = t.get("links", {}).get("next")
+    terrs = [t for t in terrs if t != "CHN"]
+    print("territories (no CHN):", len(terrs))
+    c, d = call("POST", "/v2/appAvailabilities", {
+        "data": {"type": "appAvailabilities", "attributes": {"availableInNewTerritories": False},
+                 "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}},
+                                   "territoryAvailabilities": {"data": [{"type": "territoryAvailabilities", "id": "${t%d}" % i} for i in range(len(terrs))]}}},
+        "included": [{"type": "territoryAvailabilities", "id": "${t%d}" % i, "attributes": {"available": True},
+                      "relationships": {"territory": {"data": {"type": "territories", "id": t}}}} for i, t in enumerate(terrs)]})
+    print("availability created:", c, d.get("err", "")[:600])
+elif code == 200:
     avid = av["data"]["id"]
     url = f"/v2/appAvailabilities/{avid}/territoryAvailabilities?limit=200&include=territory"
     found = False
