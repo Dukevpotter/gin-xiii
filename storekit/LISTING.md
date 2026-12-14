@@ -78,3 +78,8 @@ Not collected: location, contacts, photos, health, financial info, browsing hist
 - While the app is family-only, give the reviewer the family code in the review notes.
 - To test multiplayer, the reviewer can start a table and add computer players from the table screen.
 - Offline play: Home › Play the computer works without a connection after the first sign-in.
+
+## Google Play rejection, Dec 13 2026 (Metadata policy: promotional claims)
+Google rejected the first description for "store listing promotion" wording. The resubmitted Play description drops:
+"Free, no ads, no tracking", the "CLIMB THE RANKINGS" header and "Rookie to Legend", quoted reactions ("Nice play!"),
+and boastful phrasing ("Hard remembers… guards its discards"). Keep future Play copy plain and descriptive.
