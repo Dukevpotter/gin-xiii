@@ -59,7 +59,25 @@ for v in vs.get("data", []):
 c, subs = call("GET", f"/v1/reviewSubmissions?filter[app]={APP_ID}&filter[platform]=IOS&limit=10")
 for s in subs.get("data", []):
     print("submission", s["id"], s["attributes"].get("state"))
+# Make sure the editable version has the newest processed build
+ver = next((v for v in vs.get("data", []) if (v["attributes"].get("appStoreState") in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED"))), None)
+if ver:
+    c, b = call("GET", f"/v1/builds?filter[app]={APP_ID}&filter[processingState]=VALID&sort=-uploadedDate&limit=1")
+    if b.get("data"):
+        bd = b["data"][0]
+        c2, d2 = call("PATCH", f"/v1/appStoreVersions/{ver['id']}/relationships/build", {"data": {"type": "builds", "id": bd["id"]}})
+        print("attach build", bd["attributes"]["version"], c2, d2.get("err", "")[:300])
 draft = next((s for s in subs.get("data", []) if s["attributes"].get("state") in ("READY_FOR_REVIEW",)), None)
+if not draft and ver and os.environ.get("SUBMIT") == "1":
+    c, d = call("POST", "/v1/reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {"platform": "IOS"},
+        "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}}}})
+    print("new submission", c, d.get("err", "")[:400])
+    if c == 201:
+        draft = d["data"]
+        c, d = call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems",
+            "relationships": {"reviewSubmission": {"data": {"type": "reviewSubmissions", "id": draft["id"]}},
+                              "appStoreVersion": {"data": {"type": "appStoreVersions", "id": ver["id"]}}}}})
+        print("add version to submission", c, d.get("err", "")[:600])
 if not draft:
     sys.exit("no ready submission found")
 if os.environ.get("SUBMIT") == "1":
