@@ -83,3 +83,9 @@ Not collected: location, contacts, photos, health, financial info, browsing hist
 Google rejected the first description for "store listing promotion" wording. The resubmitted Play description drops:
 "Free, no ads, no tracking", the "CLIMB THE RANKINGS" header and "Rookie to Legend", quoted reactions ("Nice play!"),
 and boastful phrasing ("Hard remembers… guards its discards"). Keep future Play copy plain and descriptive.
+
+### Second Play rejection, Dec 16 2026
+Rejected again for the full description. Play's checker also flagged the short description for a "store status" word
+("a new wild every hand" — "new"). Resubmitted with:
+- Short: "Family rummy card game: 13 hands, Ace to King, a different wild card each hand."
+- Full description: no ALL-CAPS headers, and none of: new, now, free, best, top, rating, level, rank, ad/ads.
