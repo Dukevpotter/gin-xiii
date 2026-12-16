@@ -62,6 +62,7 @@ label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
 .stack{display:grid;gap:14px}
 .gamelist{display:grid;gap:8px}
 .gamerow{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%;border:1px solid var(--line);background:rgba(0,0,0,.18);border-radius:12px;padding:12px}
+a.gamerow,a.gamerow:visited{color:inherit;text-decoration:none}
 .gamerow b{font-weight:700;display:block}
 .rules{font-size:14px}
 .rules li{margin:4px 0}
@@ -854,6 +855,7 @@ const app = document.getElementById('app');
 const toastEl = document.getElementById('toast');
 let db = null, U = null, me = null, canWrite = true, mode = 'loading', loadNote = '';
 let games = [], gamesLoaded = false, G = null, gameMissing = false, seats = [], gameId = null;
+let myGroups = [], groupsLoaded = false, unsubGroups = null, grpName = '', grpCode = '', joinCode = '', tableGroup = '', groupFormOpen = '', leaderTimer = null;
 let unsubGame = null, unsubSeats = null;
 let sel = new Set(), sortMode = lsGet('gen13-sort') || 'suit', busy = false, showScores = false, showAllLog = false;
 let nick = lsGet('gen13-nick') || '', newName = '';
@@ -951,7 +953,7 @@ async function init(){
     try { const m = await db.doc('members/' + u.uid).get(); member = m.exists; memberData = m.data(); } catch(e){}
     if (member && !(memberData && memberData.age13) && lsGet('gin13-age') !== 'ok'){ mode = 'age'; render(); return; }
     if (member && !(memberData && memberData.age13)){ try { await db.doc('members/' + u.uid).set(Object.assign({}, memberData, { age13: true }), { merge: true }); } catch(e){} }
-    if (member){ mode = 'ready'; startApp(); } else mode = lsGet('gin13-age') === 'ok' ? 'code' : 'age';
+    if (member){ mode = 'ready'; startApp(); } else mode = lsGet('gin13-age') === 'ok' ? 'welcome' : 'age';
     render();
   });
 }
@@ -978,10 +980,82 @@ function startApp(){
   }
   window.addEventListener('hashchange', route);
   ensureProfile();
-  unsubLeaders = db.collection('profiles').orderBy('rating', 'desc').limit(50).onSnapshot(s => { leaders = s.docs.map(d => Object.assign({ uid: d.id }, d.data())); render(); }, () => {});
+  unsubGroups = db.collection('groups').where('members', 'array-contains', me).onSnapshot(s => {
+    myGroups = s.docs.map(d => d.data()).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    groupsLoaded = true;
+    if (!myGroups.some(g => g.code === tableGroup)) tableGroup = myGroups[0] ? myGroups[0].code : '';
+    clearTimeout(leaderTimer); leaderTimer = setTimeout(loadLeaders, 300);
+    render();
+  }, () => { groupsLoaded = true; render(); });
   if (isAdmin()) unsubInbox = db.collection('contact').orderBy('at', 'desc').limit(100).onSnapshot(s => { inbox = s.docs.map(d => Object.assign({ id: d.id }, d.data())); render(); }, () => {});
   route();
 }
+/* Rankings: everyone in your family groups (profiles are looked up one at a time; nobody can list them all). */
+async function loadLeaders(){
+  const ids = [...new Set([me, ...myGroups.flatMap(g => g.members || [])])].filter(Boolean).slice(0, 60);
+  const out = [];
+  await Promise.all(ids.map(async id => { try { const d = await db.doc('profiles/' + id).get(); if (d.exists) out.push(Object.assign({ uid: id }, d.data())); } catch(e){} }));
+  leaders = out.sort((a, b) => (b.rating || 1000) - (a.rating || 1000)); render();
+}
+function normCode(raw){ return String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+const Groups = {
+  async create(name, raw){
+    const code = normCode(raw);
+    if (code.length < 6 || code.length > 20) throw E('Make the code 6 to 20 letters or numbers, like SMITHS2026.');
+    const nm = (String(name || '').trim() || (nick ? nick + "'s family" : 'My family')).slice(0, 40);
+    const ref = db.doc('groups/' + code);
+    await db.runTransaction(async tx => {
+      const s2 = await tx.get(ref);
+      if (s2.exists) throw E('Someone already uses that code. Try a different one.');
+      tx.set(ref, { code, name: nm, ownerId: me, members: [me], names: { [me]: (nick || 'Player').slice(0, 20) }, created: Date.now() });
+    });
+    return code;
+  },
+  async join(raw){
+    const code = normCode(raw);
+    if (!code) throw E('Enter the family code.');
+    const ref = db.doc('groups/' + code);
+    let name = '';
+    await db.runTransaction(async tx => {
+      const s2 = await tx.get(ref);
+      if (!s2.exists) throw E("No family group uses that code. Check the spelling with whoever sent it.");
+      const g = s2.data(); name = g.name;
+      if ((g.members || []).includes(me)) return;
+      if ((g.members || []).length >= 12) throw E('That family group is full. It holds 12 people.');
+      tx.update(ref, { members: [...g.members, me], ['names.' + me]: (nick || 'Player').slice(0, 20) });
+    });
+    return { code, name };
+  },
+  async leave(code){
+    const ref = db.doc('groups/' + code);
+    await db.runTransaction(async tx => {
+      const s2 = await tx.get(ref); if (!s2.exists) return;
+      const g = s2.data(); const rest = (g.members || []).filter(u => u !== me);
+      const del = firebase.firestore.FieldValue.delete();
+      if (g.ownerId === me){
+        if (!rest.length) { tx.delete(ref); return; }
+        tx.update(ref, { ownerId: rest[0], members: rest, ['names.' + me]: del });
+      } else tx.update(ref, { members: rest, ['names.' + me]: del });
+    });
+  },
+  async remove(code, uid){
+    await db.doc('groups/' + code).update({ members: firebase.firestore.FieldValue.arrayRemove(uid), ['names.' + uid]: firebase.firestore.FieldValue.delete() });
+  },
+  async share(g){
+    const link = (/^https?:/.test(location.origin) ? location.origin : SITE) + '/';
+    const text = `Join our family group "${g.name}" on Gin XIII. Get the app or open ${link}, sign in, and enter this family code: ${g.code}`;
+    try { if (navigator.share){ await navigator.share({ title: 'Gin XIII family code', text }); return; } } catch(e){ if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); toast('Copied. Paste it in a text to your family.'); }
+    catch(e){ toast('Your family code is ' + g.code); }
+  }
+};
+async function groupAct(fn){
+  busy = true; render();
+  try { await fn(); } catch(e){ toast(e && e.user ? e.message : e && e.code === 'permission-denied' ? "That didn't go through. The group may be full or the code may have changed." : "Couldn't reach the game server. Check your connection."); }
+  busy = false; render();
+}
+let confirmKey = '', confirmAt = 0;
+function confirmTap(key, msg){ const now = Date.now(); if (confirmKey === key && now - confirmAt < 4000){ confirmKey = ''; return true; } confirmKey = key; confirmAt = now; toast(msg); return false; }
 function isAdmin(){ return !!(authUser && authUser.email && authUser.email.toLowerCase() === ADMIN_EMAIL); }
 async function ensureProfile(){
   if (!me) return;
@@ -1040,7 +1114,7 @@ function recordSolo(){
 }
 function stopApp(){
   if (unsubGames) [].concat(unsubGames).forEach(f => f()); unsubGames = null; appStarted = false; games = []; gamesLoaded = false;
-  [unsubLeaders, unsubProfile, unsubInbox].forEach(f => f && f()); unsubLeaders = unsubProfile = unsubInbox = null; myProfile = null; leaders = []; inbox = [];
+  [unsubLeaders, unsubProfile, unsubInbox, unsubGroups].forEach(f => f && f()); unsubLeaders = unsubProfile = unsubInbox = unsubGroups = null; myProfile = null; leaders = []; inbox = []; myGroups = []; groupsLoaded = false;
   window.removeEventListener('hashchange', route);
   if (gameId) closeGame();
 }
@@ -1109,18 +1183,20 @@ const auth = {
     try { await firebase.auth().sendPasswordResetEmail(email); authError = ''; toast('Check your email for a link to reset your password.'); }
     catch(e){ authErr(authMsg(e)); }
   },
-  async code(){
-    const code = famCode.trim().toUpperCase();
-    if (!code) return authErr('Enter the family code.');
+  async welcome(){
     if (!nick.trim()) return authErr('Enter the name your family knows you by.');
     busy = true; authError = ''; render();
     try {
-      await db.doc('members/' + me).set({ code, name: nick.trim().slice(0, 20), joined: Date.now(), age13: true });
+      await db.doc('members/' + me).set({ name: nick.trim().slice(0, 20), joined: Date.now(), age13: true }, { merge: true });
       lsSet('gen13-nick', nick.trim());
-      mode = 'ready'; startApp();
-    } catch(e){ authError = (e && e.code === 'permission-denied') ? "That family code isn't right. Ask Duke for it." : "Couldn't check the code. Check your connection."; }
-    busy = false; render();
+    } catch(e){ busy = false; return authErr("Couldn't finish signing you in. Check your connection."); }
+    if (famCode.trim()){
+      try { await Groups.join(famCode); famCode = ''; }
+      catch(e){ busy = false; return authErr(e && e.user ? e.message + ' You can also skip this and join a group later.' : "Couldn't check that code. Check your connection."); }
+    }
+    busy = false; mode = 'ready'; startApp(); render();
   },
+  skipCode(){ famCode = ''; authError = ''; auth.welcome(); },
   async out(){ await firebase.auth().signOut(); location.hash = ''; },
   age(){
     const m = Number(ageMonth), y = Number(ageYear);
@@ -1137,7 +1213,7 @@ const auth = {
     if (authUser){
       db.doc('members/' + me).get().then(async m2 => {
         if (m2.exists){ try { await db.doc('members/' + me).set(Object.assign({}, m2.data(), { age13: true })); } catch(e){} mode = 'ready'; startApp(); }
-        else mode = 'code';
+        else mode = 'welcome';
         render();
       });
     } else { mode = 'signin'; render(); }
@@ -1185,6 +1261,7 @@ async function wipeAccount(underage){
   wiping = true;
   const myGames = games.slice();
   [unsubProfile, unsubLeaders, unsubInbox].forEach(f => f && f()); unsubProfile = unsubLeaders = unsubInbox = null;
+  if (unsubGroups){ unsubGroups(); unsubGroups = null; }
   if (u){
     const uid = u.uid;
     try {
@@ -1194,6 +1271,7 @@ async function wipeAccount(underage){
       }
     } catch(e){}
     for (const g of myGames){ try { await db.doc(`games/${g.id}/seats/${uid}`).delete(); } catch(e){} }
+    for (const g of myGroups.slice()){ try { await Groups.leave(g.code); } catch(e){} }
     try { await db.doc('profiles/' + uid).delete(); } catch(e){}
     try { await db.doc('members/' + uid).delete(); } catch(e){}
     try { await u.delete(); } catch(e){ try { await firebase.auth().signOut(); } catch(e2){} }
@@ -1205,7 +1283,7 @@ async function wipeAccount(underage){
 function route(){
   const m = location.hash.match(/^#game-([a-z0-9]+)$/);
   const pages = ['#profile', '#contact', '#inbox', '#account'];
-  page = pages.includes(location.hash) ? location.hash.slice(1) : '';
+  page = pages.includes(location.hash) ? location.hash.slice(1) : /^#group-[A-Z0-9]{4,20}$/.test(location.hash) ? location.hash.slice(1) : '';
   if (page === 'inbox' && !isAdmin()) page = '';
   if (page){ closeGame(); page = location.hash.slice(1); deleteStep = 0; contactSent = false; render(); return; }
   if (location.hash === '#solo') openSolo();
@@ -1408,9 +1486,11 @@ const act = {
     if (!me) return toast('Sign in to Claude to start a game.');
     const id = 'g' + Date.now().toString(36) + randInt(1296).toString(36);
     const name = (newName.trim() || `${nick || 'Family'}'s table`).slice(0, 40);
+    const grp = myGroups.find(g => g.code === tableGroup) || myGroups[0];
+    if (!grp) return toast('Start or join a family group first. Tables are for the people in your group.');
     busy = true; render();
     try {
-      await db.doc('games/' + id).set({ id, name, hostId: me, members: [me], created: Date.now(), status: 'lobby', rev: 0 });
+      await db.doc('games/' + id).set({ id, name, group: grp.code, groupName: grp.name || '', hostId: me, members: [me], created: Date.now(), status: 'lobby', rev: 0 });
       await db.doc(`games/${id}/seats/${me}`).set({ uid: me, nick: (nick || '').slice(0, 20), joinedAt: Date.now() });
       newName = ''; location.hash = 'game-' + id;
     } catch(e){ toast(e && e.code === 'quota_exceeded' ? 'Too many saved games. Delete a finished one first.' : "Couldn't create the game. Try again."); }
@@ -1474,7 +1554,7 @@ const act = {
   },
   async invite(){
     const link = (/^https?:/.test(location.origin) ? location.origin : SITE) + '/#game-' + gameId;
-    const text = `Join my Gin XIII table "${G ? G.name : ''}". Open this link, sign in, and tap Join: ${link}`;
+    const text = `Join my Gin XIII table "${G ? G.name : ''}". Open this link, sign in, and tap Join: ${link}` + (G && G.group ? ` If it asks, our family code is ${G.group}.` : '');
     try { if (navigator.share){ await navigator.share({ title: 'Gin XIII', text, url: link }); return; } } catch(e){ if (e && e.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(text); toast('Invite copied. Paste it in a text to your family.'); }
     catch(e){ toast('Copy this link: ' + link); }
@@ -1556,11 +1636,12 @@ function render(){
   else if (mode === 'nodb') html = renderHome(true);
   else if (mode === 'signin') html = renderSignIn();
   else if (mode === 'checking') html = brand() + '<p class="muted">Signing you in…</p>';
-  else if (mode === 'code') html = renderCode();
+  else if (mode === 'welcome' || mode === 'code') html = renderWelcome();
   else if (mode === 'age') html = renderAge();
   else if (mode === 'blocked') html = brand() + `<div class="panel"><h2 style="font-size:22px;margin-bottom:6px">Sorry, you can't play yet</h2><p class="muted" style="margin:0">Gin XIII is for players 13 and older. We didn't save any of your information.</p></div>` + footerHTML();
   else if (mode === 'deleted') html = brand() + `<div class="panel"><h2 style="font-size:22px;margin-bottom:6px">Your account is deleted</h2><p class="muted" style="margin:0 0 12px">Your profile, rating and sign-in are gone, and your name was removed from past games. Thanks for playing.</p><button class="btn" data-act="restart">Back to start</button></div>` + footerHTML();
   else if (page === 'profile') html = renderProfile();
+  else if (page.startsWith('group-')) html = renderGroup(page.slice(6));
   else if (page === 'contact') html = renderContact();
   else if (page === 'inbox') html = renderInbox();
   else if (gameId) html = renderGame();
@@ -1606,10 +1687,12 @@ function renderHome(noDb){
     ${installHTML()}
     <div class="panel"><label for="nick">Your name at the table</label><input type="text" id="nick" maxlength="20" placeholder="Duke" value="${esc(nick)}"></div>
     ${soloPanelHTML()}
+    ${groupsPanelHTML()}
     <section><div class="section-h"><h3>Your tables</h3></div>${list}</section>
     <div class="panel">
       <h3 style="font-size:17px;margin-bottom:10px">Start a new game</h3>
-      ${canWrite ? `<label for="gname">Table name</label><input type="text" id="gname" maxlength="40" placeholder="${esc((nick || 'Family') + "'s table")}" value="${esc(newName)}">
+      ${canWrite && groupsLoaded && !myGroups.length ? `<p class="muted" style="margin:0">Online tables are for the people in your family group. Start a group or join one above, then start a table here.</p>`
+      : canWrite ? `${myGroups.length > 1 ? `<label>Family group</label><div class="row" style="margin-bottom:10px">${myGroups.map(g => `<button class="btn small ${g.code === tableGroup ? 'primary' : ''}" data-act="tableGroup" data-v="${esc(g.code)}" aria-pressed="${g.code === tableGroup}">${esc(g.name)}</button>`).join('')}</div>` : ''}<label for="gname">Table name</label><input type="text" id="gname" maxlength="40" placeholder="${esc((nick || 'Family') + "'s table")}" value="${esc(newName)}">
       <div class="row" style="margin-top:10px"><button class="btn primary" data-act="create" ${busy || !me ? 'disabled' : ''}>Start a table</button></div>`
       : `<p class="muted" style="margin:0">You can watch this game, but you're not seated at it.</p>`}
     </div>
@@ -1755,21 +1838,59 @@ function renderSignIn(){
     ${rulesHTML(false)}
   </div>` + footerHTML();
 }
-function renderCode(){
+function renderWelcome(){
   return brand(`<button class="btn small" data-act="signout">Sign out</button>`) + `<div class="stack"><div class="panel">
-    <h2 style="font-size:22px;margin-bottom:6px">Family only</h2>
-    <p class="muted" style="margin:0 0 12px">Enter the family code once to join the table. You won't be asked again on this account.</p>
+    <h2 style="font-size:22px;margin-bottom:6px">Welcome to Gin XIII</h2>
+    <p class="muted" style="margin:0 0 12px">Pick the name people will see at the table. If someone gave you a family code, enter it to join their group. You can also do that later.</p>
     <div class="field"><label for="nick">Your name at the table</label><input type="text" id="nick" maxlength="20" value="${esc(nick)}"></div>
-    <div class="field"><label for="fcode">Family code</label><input type="text" id="fcode" autocapitalize="characters" autocomplete="off" value="${esc(famCode)}"></div>
+    <div class="field"><label for="fcode">Family code (optional)</label><input type="text" id="fcode" autocapitalize="characters" autocomplete="off" value="${esc(famCode)}"></div>
     ${authError ? `<p class="status mine" style="margin:8px 0">${esc(authError)}</p>` : ''}
-    <button class="btn primary" style="width:100%" data-act="code" ${busy ? 'disabled' : ''}>Join the family</button>
+    <button class="btn primary" style="width:100%" data-act="welcome" ${busy ? 'disabled' : ''}>${famCode.trim() ? 'Join and continue' : 'Continue'}</button>
+    ${authError && famCode.trim() ? `<button class="btn" style="width:100%;margin-top:8px" data-act="skipCode" ${busy ? 'disabled' : ''}>Skip the code for now</button>` : ''}
   </div></div>`;
+}
+function groupsPanelHTML(){
+  const rows = myGroups.map(g => `<a class="gamerow" href="#group-${esc(g.code)}"><span><b>${esc(g.name)}</b><span class="muted" style="font-size:13px">${(g.members || []).length} of 12 · code ${esc(g.code)}</span></span><span class="pill">${g.ownerId === me ? 'You started it' : 'Member'}</span></a>`).join('');
+  const form = groupFormOpen === 'new'
+    ? `<div class="field" style="margin-top:12px"><label for="grpname">Group name</label><input type="text" id="grpname" maxlength="40" placeholder="${esc((nick || 'Our') + "'s family")}" value="${esc(grpName)}"></div>
+       <div class="field"><label for="grpcode">Make up a family code</label><input type="text" id="grpcode" maxlength="20" autocapitalize="characters" autocomplete="off" placeholder="SMITHS2026" value="${esc(grpCode)}"></div>
+       <p class="hint" style="margin-top:0">6 to 20 letters or numbers. Anyone with the code can join, so pick something hard to guess.</p>
+       <div class="row"><button class="btn primary" data-act="groupCreate" ${busy ? 'disabled' : ''}>Create group</button><button class="btn" data-act="groupForm" data-v="">Cancel</button></div>`
+    : groupFormOpen === 'join'
+    ? `<div class="field" style="margin-top:12px"><label for="joincode">Family code</label><input type="text" id="joincode" maxlength="20" autocapitalize="characters" autocomplete="off" value="${esc(joinCode)}"></div>
+       <div class="row"><button class="btn primary" data-act="groupJoin" ${busy ? 'disabled' : ''}>Join group</button><button class="btn" data-act="groupForm" data-v="">Cancel</button></div>`
+    : `<div class="row" style="margin-top:10px"><button class="btn" data-act="groupForm" data-v="new">Start a family group</button><button class="btn" data-act="groupForm" data-v="join">Join with a code</button></div>`;
+  return `<div class="panel">
+    <h3 style="font-size:17px;margin-bottom:6px">Your family groups</h3>
+    ${!groupsLoaded ? '<p class="muted" style="margin:0">Loading…</p>' : rows ? `<div class="gamelist">${rows}</div>` : '<p class="muted" style="margin:0">Make a group and share its code, or join one with a code someone sent you. Up to 12 people per group, and you can be in more than one.</p>'}
+    ${form}
+  </div>`;
+}
+function renderGroup(code){
+  const back = `<a class="btn small" href="#">← Home</a>`;
+  const g = myGroups.find(x => x.code === code);
+  if (!g) return `<div class="topbar">${back}</div><p class="muted">${groupsLoaded ? "You're not in this group." : 'Loading…'}</p>`;
+  const owner = g.ownerId === me;
+  const people = (g.members || []).map(u => `<div class="gamerow"><span><b>${esc((g.names && g.names[u]) || 'Player')}</b>${u === g.ownerId ? '<span class="muted" style="font-size:13px">Started the group</span>' : ''}</span>${owner && u !== me ? `<button class="btn small" data-act="groupRemove" data-id="${esc(u)}" data-v="${esc(g.code)}">Remove</button>` : u === me ? '<span class="muted">You</span>' : ''}</div>`).join('');
+  return `<div class="topbar">${back}</div><div class="stack">
+    <div><h1 style="font-size:28px">${esc(g.name)}</h1><p class="muted" style="margin:6px 0 10px">Family code <b style="letter-spacing:1px">${esc(g.code)}</b> · ${(g.members || []).length} of 12 people</p>
+      <button class="btn primary" data-act="groupShare" data-v="${esc(g.code)}">Share the code</button></div>
+    <div class="panel"><h3 style="font-size:17px;margin-bottom:10px">People in this group</h3><div class="gamelist">${people}</div>
+      ${owner ? '<p class="hint">If you remove someone, they can rejoin with the code. Make a new group with a new code if you need to start over.</p>' : ''}</div>
+    <div class="panel"><button class="btn danger" data-act="groupLeave" data-v="${esc(g.code)}" ${busy ? 'disabled' : ''}>${owner && (g.members || []).length === 1 ? 'Delete this group' : 'Leave this group'}</button>
+      ${owner && (g.members || []).length > 1 ? '<p class="hint">You started this group. If you leave, the next person on the list takes it over.</p>' : ''}</div>
+  </div>` + footerHTML();
 }
 function renderGame(){
   const back = `<button class="btn small" data-act="home">← ${solo ? 'Home' : 'Tables'}</button>`;
   if (solo && !G) return renderSoloSetup(back);
   if (!G){
-    return `<div class="topbar">${back}</div><p class="muted">${gameMissing ? 'This game was deleted or the link is wrong.' : 'Opening the table…'}</p>`;
+    if (gameMissing) return `<div class="topbar">${back}</div><div class="stack"><div class="panel">
+      <h2 style="font-size:20px;margin-bottom:6px">Can't open this table</h2>
+      <p class="muted" style="margin:0 0 12px">It may have been deleted, or it belongs to a family group you're not in yet. If someone sent you a family code, enter it to join their group, then open the invite again.</p>
+      <div class="field"><label for="joincode">Family code</label><input type="text" id="joincode" maxlength="20" autocapitalize="characters" autocomplete="off" value="${esc(joinCode)}"></div>
+      <button class="btn primary" data-act="groupJoinRetry" ${busy ? 'disabled' : ''}>Join group and open table</button></div></div>`;
+    return `<div class="topbar">${back}</div><p class="muted">Opening the table…</p>`;
   }
   if (G.status === 'lobby') return renderLobby(back);
   return renderTable(back);
@@ -1780,7 +1901,7 @@ function renderLobby(back){
   const host = G.hostId === me;
   return `<div class="topbar">${back}${host ? `<button class="btn small" data-act="remove" ${busy ? 'disabled' : ''}>Delete table</button>` : ''}</div>
   <div class="stack">
-    <div><h1 style="font-size:30px">${esc(G.name)}</h1><p class="muted" style="margin:6px 0 10px">Waiting for players. Send the invite, then everyone opens it and taps Join.</p>
+    <div><h1 style="font-size:30px">${esc(G.name)}</h1>${G.groupName ? `<p class="muted" style="margin:4px 0 0;font-size:13px">${esc(G.groupName)}</p>` : ''}<p class="muted" style="margin:6px 0 10px">Waiting for players. Send the invite, then everyone opens it and taps Join.</p>
       <button class="btn primary" data-act="invite">Invite family</button></div>
     <div class="panel">
       <h3 style="font-size:17px;margin-bottom:10px">At the table (${seats.length})</h3>
@@ -1985,6 +2106,16 @@ app.addEventListener('click', e => {
   else if (a === 'notifyperm'){ try { Notification.requestPermission().then(() => render()); } catch(e){} }
   else if (a === 'home'){ if (location.hash) location.hash = ''; else closeGame(); }
   else if (a === 'create') act.create();
+  else if (a === 'welcome') auth.welcome();
+  else if (a === 'skipCode') auth.skipCode();
+  else if (a === 'groupForm'){ groupFormOpen = t.dataset.v || ''; render(); }
+  else if (a === 'tableGroup'){ tableGroup = t.dataset.v; render(); }
+  else if (a === 'groupCreate') groupAct(async () => { const code = await Groups.create(grpName, grpCode); grpName = grpCode = ''; groupFormOpen = ''; location.hash = 'group-' + code; toast('Group created. Share the code with your family.'); });
+  else if (a === 'groupJoin') groupAct(async () => { const r = await Groups.join(joinCode); joinCode = ''; groupFormOpen = ''; toast('You joined ' + (r.name || 'the group') + '.'); });
+  else if (a === 'groupJoinRetry') groupAct(async () => { await Groups.join(joinCode); joinCode = ''; const id = gameId; closeGame(); if (id) openGame(id); });
+  else if (a === 'groupShare'){ const g = myGroups.find(x => x.code === t.dataset.v); if (g) Groups.share(g); }
+  else if (a === 'groupLeave'){ const g = myGroups.find(x => x.code === t.dataset.v); if (g && confirmTap('leave-' + g.code, 'Tap again to ' + (g.ownerId === me && g.members.length === 1 ? 'delete' : 'leave') + ' ' + g.name + '.')) groupAct(async () => { await Groups.leave(g.code); location.hash = ''; }); }
+  else if (a === 'groupRemove'){ if (confirmTap('rm-' + t.dataset.id, 'Tap Remove again to take them out of the group.')) groupAct(() => Groups.remove(t.dataset.v, t.dataset.id)); }
   else if (a === 'join') act.join();
   else if (a === 'leave') act.leave();
   else if (a === 'start') act.start();
@@ -2036,7 +2167,6 @@ app.addEventListener('click', e => {
   else if (a === 'react') act.react(t.dataset.v);
   else if (a === 'email') auth.email();
   else if (a === 'reset') auth.reset();
-  else if (a === 'code') auth.code();
   else if (a === 'signout') auth.out();
   else if (a === 'authmode'){ authMode = authMode === 'create' ? 'signin' : 'create'; authError = ''; render(); }
   else if (a === 'install' && installEvt){ installEvt.prompt(); installEvt = null; render(); }
@@ -2049,6 +2179,9 @@ app.addEventListener('change', e => {
 app.addEventListener('input', e => {
   if (e.target.id === 'nick'){ nick = e.target.value; lsSet('gen13-nick', nick); }
   if (e.target.id === 'gname'){ newName = e.target.value; }
+  if (e.target.id === 'grpname') grpName = e.target.value;
+  if (e.target.id === 'grpcode') grpCode = e.target.value;
+  if (e.target.id === 'joincode') joinCode = e.target.value;
   if (e.target.id === 'aemail') authEmail = e.target.value;
   if (e.target.id === 'apw') authPw = e.target.value;
   if (e.target.id === 'aname') authName = e.target.value;
