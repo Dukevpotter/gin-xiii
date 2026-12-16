@@ -79,6 +79,7 @@ service cloud.firestore {
       allow read, update, delete: if isAdmin();
     }
 
+    // Tables made by app versions from before family groups have no group; they count as the Potter family's.
     // A table is visible only to the people at it: its host, anyone who joined, and its players.
     // A table still seating players can be opened by anyone in that table's family group.
     function inGame(g) {
@@ -89,13 +90,13 @@ service cloud.firestore {
 
     match /games/{gameId} {
       allow read: if signedIn() && (inGame(resource.data)
-        || (resource.data.status == 'lobby' && inGroup(resource.data.get('group', ''))));
+        || (resource.data.status == 'lobby' && inGroup(resource.data.get('group', 'POTTER13'))));
       allow create: if signedIn() && request.resource.data.hostId == request.auth.uid
-        && inGroup(request.resource.data.get('group', ''));
+        && inGroup(request.resource.data.get('group', 'POTTER13'));
       allow update: if signedIn() && (resource.data.hostId == request.auth.uid
         || request.auth.uid in resource.data.get('players', [])
         // joining a table that's still seating players: you may only add yourself to its members
-        || (resource.data.status == 'lobby' && inGroup(resource.data.get('group', ''))
+        || (resource.data.status == 'lobby' && inGroup(resource.data.get('group', 'POTTER13'))
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
             && request.resource.data.members.hasAll(resource.data.get('members', []))
             && request.resource.data.members.size() <= resource.data.get('members', []).size() + 1
@@ -104,10 +105,10 @@ service cloud.firestore {
 
       match /seats/{uid} {
         allow read: if signedIn() && (inGame(gameDoc(gameId))
-          || (gameDoc(gameId).status == 'lobby' && inGroup(gameDoc(gameId).get('group', ''))));
+          || (gameDoc(gameId).status == 'lobby' && inGroup(gameDoc(gameId).get('group', 'POTTER13'))));
         // take or leave your own seat at a table in your family group; the host manages the table's seats
         allow write: if signedIn() && ((request.auth.uid == uid
-            && (inGame(gameDoc(gameId)) || inGroup(gameDoc(gameId).get('group', ''))))
+            && (inGame(gameDoc(gameId)) || inGroup(gameDoc(gameId).get('group', 'POTTER13'))))
           || gameDoc(gameId).hostId == request.auth.uid);
       }
 

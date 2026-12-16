@@ -66,7 +66,10 @@ await t('list: my tables by host', assertSucceeds(getDocs(query(collection(A, 'g
 await t('list: everyone\'s tables is refused', assertFails(getDocs(collection(C, 'games'))));
 await t('create a table in my group', assertSucceeds(setDoc(doc(B, 'games/new1'), { id: 'new1', group: 'POTTER13', hostId: 'B', members: ['B'], status: 'lobby', created: 5, rev: 0 })));
 await t('cannot create a table in a group I\'m not in', assertFails(setDoc(doc(S, 'games/new2'), { id: 'new2', group: 'POTTER13', hostId: 'S', members: ['S'], status: 'lobby', created: 5, rev: 0 })));
-await t('cannot create a table with no group', assertFails(setDoc(doc(S, 'games/new3'), { id: 'new3', hostId: 'S', members: ['S'], status: 'lobby', created: 5, rev: 0 })));
+await t('outsider cannot create a group-less table', assertFails(setDoc(doc(S, 'games/new3'), { id: 'new3', hostId: 'S', members: ['S'], status: 'lobby', created: 5, rev: 0 })));
+await t('older app: Potter member creates a table with no group', assertSucceeds(setDoc(doc(B, 'games/new4'), { id: 'new4', hostId: 'B', members: ['B'], status: 'lobby', created: 5, rev: 0 })));
+await t('older app: Potter member opens a group-less lobby', assertSucceeds(getDoc(doc(C, 'games/new4'))));
+await t('older app: outsider cannot open a group-less lobby', assertFails(getDoc(doc(S, 'games/new4'))));
 
 // --- accounts and profiles ---
 await t('anyone signed in can make their own account record', assertSucceeds(setDoc(doc(S, 'members/S'), { name: 'Sam', joined: 1, age13: true })));
