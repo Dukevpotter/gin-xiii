@@ -59,6 +59,15 @@ for v in vs.get("data", []):
 c, subs = call("GET", f"/v1/reviewSubmissions?filter[app]={APP_ID}&filter[platform]=IOS&limit=10")
 for s in subs.get("data", []):
     print("submission", s["id"], s["attributes"].get("state"))
+# Release an approved version waiting on us
+if os.environ.get("RELEASE") == "1":
+    for v in vs.get("data", []):
+        if v["attributes"].get("appStoreState") == "PENDING_DEVELOPER_RELEASE":
+            c, d = call("POST", "/v1/appStoreVersionReleaseRequests", {"data": {"type": "appStoreVersionReleaseRequests",
+                "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": v["id"]}}}}})
+            print("RELEASE", v["attributes"]["versionString"], c, d.get("err", "")[:400])
+    sys.exit(0)
+
 # Make sure the editable version has the newest processed build
 ver = next((v for v in vs.get("data", []) if (v["attributes"].get("appStoreState") in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED"))), None)
 if ver:

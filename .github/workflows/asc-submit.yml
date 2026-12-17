@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       submit: { description: 'Actually submit (1) or dry run (0)', default: '0' }
+      release: { description: 'Release an approved version (1)', default: '0' }
 jobs:
   submit:
     runs-on: ubuntu-latest
@@ -15,6 +16,7 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           SUBMIT: ${{ inputs.submit }}
+          RELEASE: ${{ inputs.release }}
         run: |
           printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
           ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" python3 tools/asc-submit.py
