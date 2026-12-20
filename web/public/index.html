@@ -984,6 +984,7 @@ function startApp(){
   window.addEventListener('hashchange', route);
   ensureProfile();
   if (PUSH_OK && Notification.permission === 'granted') pushSave();
+  if (FCM) fcmSave(false);
   unsubGroups = db.collection('groups').where('members', 'array-contains', me).onSnapshot(s => {
     myGroups = s.docs.map(d => d.data()).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     groupsLoaded = true;
@@ -1062,6 +1063,21 @@ let confirmKey = '', confirmAt = 0;
 function confirmTap(key, msg){ const now = Date.now(); if (confirmKey === key && now - confirmAt < 4000){ confirmKey = ''; return true; } confirmKey = key; confirmAt = now; toast(msg); return false; }
 /* Push notifications (Android app + browsers): the phone gets an address from its browser, saved on your private account record. */
 const PUSH_OK = !NATIVE && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const FCM = NATIVE && window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.FirebaseMessaging;
+/* iPhone app: Apple push through Firebase Cloud Messaging. */
+async function fcmSave(ask){
+  if (!FCM || !me) return false;
+  try {
+    let st = await FCM.checkPermissions();
+    if (st.receive !== 'granted' && ask) st = await FCM.requestPermissions();
+    if (st.receive !== 'granted') return false;
+    const { token } = await FCM.getToken();
+    if (!token) return false;
+    await db.doc('members/' + me).set({ fcm: firebase.firestore.FieldValue.arrayUnion(token) }, { merge: true });
+    lsSet('gin13-push', 'on'); return true;
+  } catch(e){ return false; }
+}
+if (FCM){ try { FCM.addListener('notificationActionPerformed', ev => { const u = ev && ev.notification && ev.notification.data && ev.notification.data.url; if (u && u.indexOf('#') >= 0) location.hash = u.slice(u.indexOf('#') + 1); }); } catch(e){} }
 let pushKey = null, pushAsk = '';
 async function pushKeyGet(){ if (pushKey) return pushKey; const r = await fetch('/push-key.txt', { cache: 'no-store' }); if (!r.ok) throw new Error('no key'); pushKey = (await r.text()).trim(); return pushKey; }
 function b64u(s){ const p = '='.repeat((4 - s.length % 4) % 4); const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); }
@@ -1076,6 +1092,7 @@ async function pushSave(){
   } catch(e){ return false; }
 }
 async function pushTurnOn(){
+  if (FCM){ const ok = await fcmSave(true); toast(ok ? 'Notifications are on. You\'ll hear about invites and your turn.' : 'Notifications are off. You can turn them on in Settings > Gin XIII > Notifications.'); render(); return; }
   if (!PUSH_OK) return toast('This phone can\'t get notifications from Gin XIII.');
   let perm = Notification.permission;
   try { if (perm === 'default') perm = await Notification.requestPermission(); } catch(e){}
@@ -1084,7 +1101,9 @@ async function pushTurnOn(){
   toast(ok ? 'Notifications are on. You\'ll hear about invites and your turn.' : "Couldn't turn on notifications. Try again in a minute."); render();
 }
 function pushBannerHTML(){
-  if (!PUSH_OK || Notification.permission !== 'default' || lsGet('gin13-push-skip') === '1') return '';
+  if (lsGet('gin13-push-skip') === '1') return '';
+  if (FCM){ if (lsGet('gin13-push') === 'on') return ''; }
+  else if (!PUSH_OK || Notification.permission !== 'default') return '';
   return `<div class="panel" style="border-color:var(--gold)"><b>Get notified when it's your turn</b><p class="muted" style="margin:4px 0 10px">Your phone will buzz when family invites you to a table or it's your move, even when Gin XIII is closed.</p>
     <div class="row"><button class="btn primary small" data-act="pushOn">Turn on notifications</button><button class="btn small" data-act="pushSkip">Not now</button></div></div>`;
 }

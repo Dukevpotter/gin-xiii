@@ -23,6 +23,19 @@ async function pushTo(uid, payload) {
     catch (e) { if (e && (e.statusCode === 404 || e.statusCode === 410)) dead.push(s); else console.warn('push failed', uid, e && e.statusCode); }
   }));
   if (dead.length) await ref.update({ push: admin.firestore.FieldValue.arrayRemove(...dead) });
+  // iPhone app: Firebase Cloud Messaging -> Apple push
+  const tokens = (snap.exists && snap.data().fcm) || [];
+  if (tokens.length) {
+    try {
+      const r = await admin.messaging().sendEachForMulticast({ tokens,
+        notification: { title: payload.title, body: payload.body },
+        data: { url: payload.url || '/' },
+        apns: { headers: { 'apns-collapse-id': (payload.tag || 'gin13').slice(0, 64) }, payload: { aps: { sound: 'default' } } } });
+      const bad = [];
+      r.responses.forEach((x, i) => { const c = x.error && x.error.code; if (c === 'messaging/registration-token-not-registered' || c === 'messaging/invalid-registration-token') bad.push(tokens[i]); else if (x.error) console.warn('fcm failed', uid, c); });
+      if (bad.length) await ref.update({ fcm: admin.firestore.FieldValue.arrayRemove(...bad) });
+    } catch (e) { console.warn('fcm error', uid, e && e.message); }
+  }
 }
 
 exports.gamePush = onDocumentUpdated({ document: 'games/{id}', secrets: [VAPID_PUBLIC, VAPID_PRIVATE], region: 'us-central1', retry: false }, async ev => {

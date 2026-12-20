@@ -66,6 +66,16 @@ if not any(c["attributes"]["capabilityType"] == "APPLE_ID_AUTH" for c in caps):
 else:
     print("Sign in with Apple capability: already on")
 
+# Push notifications capability
+caps = must("GET", f"/bundleIds/{bid}/bundleIdCapabilities")["data"]
+if not any(c["attributes"]["capabilityType"] == "PUSH_NOTIFICATIONS" for c in caps):
+    code, d = call("POST", "/bundleIdCapabilities", {"data": {"type": "bundleIdCapabilities",
+        "attributes": {"capabilityType": "PUSH_NOTIFICATIONS"},
+        "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bid}}}}})
+    print("Push capability:", code, d.get("error", "")[:300])
+else:
+    print("Push capability: already on")
+
 # 2. Fresh distribution certificate (revoke earlier ones so the account never hits Apple's limit)
 for c in must("GET", "/certificates?limit=200")["data"]:
     if c["attributes"]["certificateType"] in ("DISTRIBUTION", "IOS_DISTRIBUTION"):
