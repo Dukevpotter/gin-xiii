@@ -4,7 +4,8 @@
     "ignore": [
       "firebase.json",
       "_test.html",
-      "**/.DS_Store"
+      "**/.DS_Store",
+      "functions/**"
     ],
     "headers": [
       {
@@ -47,5 +48,15 @@
   },
   "firestore": {
     "rules": "firestore.rules"
-  }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git"
+      ]
+    }
+  ]
 }

@@ -344,6 +344,7 @@ function startApp(){
   }
   window.addEventListener('hashchange', route);
   ensureProfile();
+  if (PUSH_OK && Notification.permission === 'granted') pushSave();
   unsubGroups = db.collection('groups').where('members', 'array-contains', me).onSnapshot(s => {
     myGroups = s.docs.map(d => d.data()).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     groupsLoaded = true;
@@ -420,6 +421,34 @@ async function groupAct(fn){
 }
 let confirmKey = '', confirmAt = 0;
 function confirmTap(key, msg){ const now = Date.now(); if (confirmKey === key && now - confirmAt < 4000){ confirmKey = ''; return true; } confirmKey = key; confirmAt = now; toast(msg); return false; }
+/* Push notifications (Android app + browsers): the phone gets an address from its browser, saved on your private account record. */
+const PUSH_OK = !NATIVE && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let pushKey = null, pushAsk = '';
+async function pushKeyGet(){ if (pushKey) return pushKey; const r = await fetch('/push-key.txt', { cache: 'no-store' }); if (!r.ok) throw new Error('no key'); pushKey = (await r.text()).trim(); return pushKey; }
+function b64u(s){ const p = '='.repeat((4 - s.length % 4) % 4); const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+async function pushSave(){
+  if (!PUSH_OK || !me || Notification.permission !== 'granted') return false;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(await pushKeyGet()) });
+    await db.doc('members/' + me).set({ push: firebase.firestore.FieldValue.arrayUnion(JSON.stringify(sub)) }, { merge: true });
+    return true;
+  } catch(e){ return false; }
+}
+async function pushTurnOn(){
+  if (!PUSH_OK) return toast('This phone can\'t get notifications from Gin XIII.');
+  let perm = Notification.permission;
+  try { if (perm === 'default') perm = await Notification.requestPermission(); } catch(e){}
+  if (perm !== 'granted'){ toast('Notifications are off. You can turn them on in your phone\'s settings for Gin XIII.'); render(); return; }
+  const ok = await pushSave(); lsSet('gin13-push', ok ? 'on' : '');
+  toast(ok ? 'Notifications are on. You\'ll hear about invites and your turn.' : "Couldn't turn on notifications. Try again in a minute."); render();
+}
+function pushBannerHTML(){
+  if (!PUSH_OK || Notification.permission !== 'default' || lsGet('gin13-push-skip') === '1') return '';
+  return `<div class="panel" style="border-color:var(--gold)"><b>Get notified when it's your turn</b><p class="muted" style="margin:4px 0 10px">Your phone will buzz when family invites you to a table or it's your move, even when Gin XIII is closed.</p>
+    <div class="row"><button class="btn primary small" data-act="pushOn">Turn on notifications</button><button class="btn small" data-act="pushSkip">Not now</button></div></div>`;
+}
 function isAdmin(){ return !!(authUser && authUser.email && authUser.email.toLowerCase() === ADMIN_EMAIL); }
 async function ensureProfile(){
   if (!me) return;
@@ -1061,6 +1090,7 @@ function renderHome(noDb){
   return head + `<div class="stack">
     ${installHTML()}
     <div class="panel"><label for="nick">Your name at the table</label><input type="text" id="nick" maxlength="20" placeholder="Duke" value="${esc(nick)}"></div>
+    ${pushBannerHTML()}
     ${soloPanelHTML()}
     ${groupsPanelHTML()}
     <section><div class="section-h"><h3>Your tables</h3></div>${list}</section>
@@ -1155,7 +1185,7 @@ function renderProfile(){
     <div class="panel"><h3 style="font-size:17px;margin-bottom:8px">Your-turn alerts</h3>
       <p class="muted" style="margin:0 0 10px">When it's your turn or your deal at a family table, Gin XIII buzzes and shows a banner while the app is open.</p>
       <div class="row">${[['sound','Sound + buzz'],['buzz','Buzz only'],['off','Off']].map(([v,l]) => `<button class="btn small ${alertPref() === v ? 'primary' : ''}" data-act="alertpref" data-v="${v}" aria-pressed="${alertPref() === v}">${l}</button>`).join('')}</div>
-      ${!NATIVE && 'Notification' in window ? (Notification.permission === 'granted' ? '<p class="hint">Background alerts are on. If Gin XIII is still running behind another app, you may get a notification too.</p>' : Notification.permission === 'default' ? '<p class="hint" style="margin-bottom:6px">On Android you can also get a notification if Gin XIII is still running behind another app. Phones pause apps after a few minutes, so this isn\'t guaranteed.</p><button class="btn small" data-act="notifyperm">Allow background alerts</button>' : '') : ''}</div>
+      ${!NATIVE && 'Notification' in window ? (Notification.permission === 'granted' ? '<p class="hint">Notifications are on for invites and your turn.</p>' : Notification.permission === 'default' ? '<p class="hint" style="margin-bottom:6px">Get a notification for invites and your turn, even when Gin XIII is closed.</p><button class="btn small" data-act="notifyperm">Turn on notifications</button>' : '') : ''}</div>
     <div class="panel"><h3 style="font-size:17px;margin-bottom:8px">Account</h3>
       <p class="muted" style="margin:0 0 10px">Signed in as ${esc((authUser && authUser.email) || 'player')}</p>
       <div class="row"><a class="btn" href="#contact">Contact us</a><button class="btn" data-act="signout">Sign out</button></div>
@@ -1499,7 +1529,8 @@ app.addEventListener('click', e => {
   const a = t.dataset.act;
   if (a === 'open') location.hash = 'game-' + t.dataset.id;
   else if (a === 'alertpref'){ lsSet('gin13-alerts', t.dataset.v); if (t.dataset.v !== 'off'){ haptic('turn'); if (t.dataset.v === 'sound') chime(); } render(); }
-  else if (a === 'notifyperm'){ try { Notification.requestPermission().then(() => render()); } catch(e){} }
+  else if (a === 'notifyperm' || a === 'pushOn') pushTurnOn();
+  else if (a === 'pushSkip'){ lsSet('gin13-push-skip', '1'); render(); }
   else if (a === 'home'){ if (location.hash) location.hash = ''; else closeGame(); }
   else if (a === 'create') act.create();
   else if (a === 'welcome') auth.welcome();
