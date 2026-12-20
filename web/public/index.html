@@ -967,14 +967,17 @@ function startApp(){
   const onList = key => s => {
     lists[key] = s.docs.map(d => d.data()); fresh[key] = !s.metadata.fromCache;
     const byId = {}; Object.values(lists).forEach(a => a.forEach(g => { byId[g.id] = g; }));
-    games = Object.values(byId).sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, 40);
+    // an invite you never accepted stops showing once that table gets going
+    games = Object.values(byId).filter(g => g.status === 'lobby' || g.hostId === me || (g.players || []).includes(me) || (g.members || []).includes(me))
+      .sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, 40);
     gameListUpdate({ metadata: { fromCache: !(fresh.p && fresh.m && fresh.h) } });
   };
   const listErr = () => { clearTimeout(timer); gamesLoaded = true; loadNote = "Couldn't load games. Close and reopen the app to try again."; render(); };
   const mineQ = (field, op) => db.collection('games').where(field, op, me).limit(40);
   unsubGames = [mineQ('players', 'array-contains').onSnapshot(onList('p'), listErr),
     mineQ('members', 'array-contains').onSnapshot(onList('m'), listErr),
-    mineQ('hostId', '==').onSnapshot(onList('h'), listErr)];
+    mineQ('hostId', '==').onSnapshot(onList('h'), listErr),
+    mineQ('invited', 'array-contains').onSnapshot(onList('i'), () => {})];
   function gameListUpdate(s){
     gamesLoaded = true; checkAlerts(); if (pendingAlert){ const pg = games.find(x => x.id === pendingAlert); pendingAlert = null; if (pg){ const a = myAction(pg); if (a) showTurnBanner(pg.id, (a.kind === 'deal' ? 'Your deal at ' : 'Your turn at ') + (pg.name || 'a family table')); } } if (!s.metadata.fromCache){ clearTimeout(timer); loadNote = ''; } render();
   }
@@ -1346,7 +1349,9 @@ function chime(){
 }
 /* The browser only lets a page make sound after you've tapped it once; unlock on the first tap. */
 document.addEventListener('pointerdown', () => { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch(e){} }, { once: true });
+function invitedTo(g){ return !!(g && me && g.status === 'lobby' && (g.invited || []).includes(me) && !(g.members || []).includes(me)); }
 function myAction(g){
+  if (invitedTo(g)) return { kind: 'invite', key: g.id + ':i' };
   if (!g || !me || !g.players || !g.players.includes(me)) return null;
   if (g.status === 'playing' && g.players[g.turn] === me) return { kind: 'turn', key: g.id + ':t:' + g.handNo + ':' + (g.rev || 0) };
   if (g.status === 'handover' && g.players[(g.dealer + 1) % g.players.length] === me) return { kind: 'deal', key: g.id + ':d:' + g.handNo };
@@ -1366,7 +1371,7 @@ function checkAlerts(){
   if (first){ if (now.size && !gameId) pendingAlert = [...now][0]; return; }
   if (!fresh) return;
   const g = fresh.g, name = g.name || 'a family table';
-  const msg = fresh.kind === 'deal' ? `Your deal at ${name}` : `Your turn at ${name}`;
+  const msg = fresh.kind === 'invite' ? `${(g.nicks && g.nicks[g.hostId]) || g.hostName || 'Family'} invited you to ${name}` : fresh.kind === 'deal' ? `Your deal at ${name}` : `Your turn at ${name}`;
   if (alertPref() !== 'off' && g.id !== gameId){ haptic('turn'); if (alertPref() === 'sound') chime(); }
   if (g.id !== gameId) showTurnBanner(g.id, msg);
   if (document.hidden && alertPref() !== 'off') backgroundNote(msg, g.id);
@@ -1375,7 +1380,7 @@ function showTurnBanner(id, msg){
   let el = document.getElementById('turnbanner');
   if (!el){ el = document.createElement('button'); el.id = 'turnbanner'; el.className = 'turnbanner'; document.body.appendChild(el);
     el.addEventListener('click', () => { const gid = el.dataset.id; el.hidden = true; location.hash = 'game-' + gid; }); }
-  el.dataset.id = id; el.textContent = msg + ' · Tap to play'; el.hidden = false;
+  el.dataset.id = id; el.textContent = msg + (/invited you/.test(msg) ? ' · Tap to join' : ' · Tap to play'); el.hidden = false;
   clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 12000);
 }
 /* Best effort: if the app is still running behind another app (Android usually allows this for a few minutes), show a notification. */
@@ -1490,7 +1495,7 @@ const act = {
     if (!grp) return toast('Start or join a family group first. Tables are for the people in your group.');
     busy = true; render();
     try {
-      await db.doc('games/' + id).set({ id, name, group: grp.code, groupName: grp.name || '', hostId: me, members: [me], created: Date.now(), status: 'lobby', rev: 0 });
+      await db.doc('games/' + id).set({ id, name, group: grp.code, groupName: grp.name || '', hostId: me, hostName: (nick || 'Family').slice(0, 20), members: [me], invited: [], created: Date.now(), status: 'lobby', rev: 0 });
       await db.doc(`games/${id}/seats/${me}`).set({ uid: me, nick: (nick || '').slice(0, 20), joinedAt: Date.now() });
       newName = ''; location.hash = 'game-' + id;
     } catch(e){ toast(e && e.code === 'quota_exceeded' ? 'Too many saved games. Delete a finished one first.' : "Couldn't create the game. Try again."); }
@@ -1551,6 +1556,15 @@ const act = {
       if (me !== n.players[nd] && me !== n.hostId && !(dealerIsBot && n.players.includes(me)) && !n.solo) throw E(`${nameOf(n.players[nd])} deals next.`);
       Eng.nextHand(n);
     });
+  },
+  async inviteUid(uids){
+    if (!G || !gameId) return;
+    const add = [].concat(uids).filter(u => u && u !== me && !(G.invited || []).includes(u));
+    if (!add.length) return;
+    try {
+      await db.doc('games/' + gameId).update({ invited: firebase.firestore.FieldValue.arrayUnion(...add) });
+      toast(add.length === 1 ? 'Invite sent. They\'ll see it in the app.' : `Invites sent to ${add.length} people.`);
+    } catch(e){ toast("Couldn't send the invite. Check your connection."); }
   },
   async invite(){
     const link = (/^https?:/.test(location.origin) ? location.origin : SITE) + '/#game-' + gameId;
@@ -1675,8 +1689,8 @@ function renderHome(noDb){
   const list = !gamesLoaded
     ? `<p class="muted">${esc(loadNote || 'Finding tables…')}</p>`
     : games.length
-      ? `<div class="gamelist">${games.map(g => {
-          const st = g.status === 'lobby' ? '<span class="pill live">Seating players</span>'
+      ? `<div class="gamelist">${games.slice().sort((a, b) => invitedTo(b) - invitedTo(a)).map(g => {
+          const st = invitedTo(g) ? '<span class="pill live">Invited · Join</span>' : g.status === 'lobby' ? '<span class="pill live">Seating players</span>'
             : g.status === 'finished' ? '<span class="pill">Final</span>'
             : `<span class="pill live">Hand ${g.handNo + 1} of 13</span>`;
           const ppl = g.players ? g.players.map(u => (g.nicks && g.nicks[u]) || 'Player').join(', ') : 'Open seats';
@@ -1896,13 +1910,34 @@ function renderGame(){
   return renderTable(back);
 }
 
+function invitePanelHTML(){
+  const grp = myGroups.find(x => x.code === G.group);
+  const seatedIds = new Set(seats.map(x => x.uid));
+  const canInvite = grp && (G.members || []).includes(me) && canWrite;
+  const people = grp ? (grp.members || []).filter(u => u !== me) : [];
+  const rows = people.map(u => {
+    const nm = (grp.names && grp.names[u]) || 'Player';
+    const right = seatedIds.has(u) ? '<span class="muted">At the table</span>'
+      : (G.invited || []).includes(u) ? '<span class="pill">Invited</span>'
+      : `<button class="btn small primary" data-act="inviteOne" data-id="${esc(u)}">Invite</button>`;
+    return `<div class="gamerow"><span><b>${esc(nm)}</b></span>${right}</div>`;
+  }).join('');
+  const left = people.filter(u => !seatedIds.has(u) && !(G.invited || []).includes(u));
+  return `<div class="panel">
+    <h3 style="font-size:17px;margin-bottom:10px">Invite from ${esc(G.groupName || 'your family group')}</h3>
+    ${!canInvite ? '<p class="muted" style="margin:0">Join the table to invite people.</p>'
+      : people.length ? `<div class="gamelist">${rows}</div>${left.length > 1 ? `<button class="btn" style="margin-top:10px" data-act="inviteAll" data-ids='${esc(JSON.stringify(left))}'>Invite everyone</button>` : ''}`
+      : '<p class="muted" style="margin:0">No one else is in this group yet. Share the family code so they can join, then invite them here.</p>'}
+    <p class="hint" style="margin-bottom:0">Someone not in the app yet? <button class="linkbtn" data-act="invite">Send a link instead</button></p>
+  </div>`;
+}
 function renderLobby(back){
   const seated = seats.some(s => s.uid === me);
   const host = G.hostId === me;
   return `<div class="topbar">${back}${host ? `<button class="btn small" data-act="remove" ${busy ? 'disabled' : ''}>Delete table</button>` : ''}</div>
   <div class="stack">
-    <div><h1 style="font-size:30px">${esc(G.name)}</h1>${G.groupName ? `<p class="muted" style="margin:4px 0 0;font-size:13px">${esc(G.groupName)}</p>` : ''}<p class="muted" style="margin:6px 0 10px">Waiting for players. Send the invite, then everyone opens it and taps Join.</p>
-      <button class="btn primary" data-act="invite">Invite family</button></div>
+    <div><h1 style="font-size:30px">${esc(G.name)}</h1>${G.groupName ? `<p class="muted" style="margin:4px 0 0;font-size:13px">${esc(G.groupName)}</p>` : ''}<p class="muted" style="margin:6px 0 0">Waiting for players. Invite your family below. They get it in the app and tap Join.</p></div>
+    ${invitePanelHTML()}
     <div class="panel">
       <h3 style="font-size:17px;margin-bottom:10px">At the table (${seats.length})</h3>
       ${seats.length ? `<div class="gamelist">${seats.map((s,i) => `<div class="gamerow"><span><b>${esc(s.nick || names[s.uid] || 'Player')}</b>${s.bot ? `<span class="muted" style="font-size:13px">Computer · ${LEVEL_NAME[s.bot] || ''}</span>` : ''}</span>${s.bot && host ? `<button class="btn small" data-act="removeBot" data-id="${esc(s.uid)}">Remove</button>` : `<span class="muted">${s.uid === G.hostId ? 'Started the table' : 'Seat ' + (i + 1)}</span>`}</div>`).join('')}</div>` : '<p class="muted">No one yet.</p>'}
@@ -2163,6 +2198,8 @@ app.addEventListener('click', e => {
   else if (a === 'apple') auth.native('apple');
   else if (a === 'reauthPw') auth.reauth('pw');
   else if (a === 'invite') act.invite();
+  else if (a === 'inviteOne') act.inviteUid(t.dataset.id);
+  else if (a === 'inviteAll') act.inviteUid(JSON.parse(t.dataset.ids || '[]'));
   else if (a === 'toggleReact'){ showReact = !showReact; render(); }
   else if (a === 'react') act.react(t.dataset.v);
   else if (a === 'email') auth.email();

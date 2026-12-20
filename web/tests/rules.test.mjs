@@ -71,6 +71,15 @@ await t('older app: Potter member creates a table with no group', assertSucceeds
 await t('older app: Potter member opens a group-less lobby', assertSucceeds(getDoc(doc(C, 'games/new4'))));
 await t('older app: outsider cannot open a group-less lobby', assertFails(getDoc(doc(S, 'games/new4'))));
 
+// --- in-app invites ---
+await t('host invites a group member', assertSucceeds(updateDoc(doc(A, 'games/lobby1'), { invited: arrayUnion('B') })));
+await t('someone at the table invites another member', assertSucceeds(updateDoc(doc(C, 'games/lobby1'), { invited: arrayUnion('A') })));
+await t('someone not at the table cannot invite', assertFails(updateDoc(doc(B, 'games/lobby1'), { invited: arrayUnion('S') })));
+await t('cannot un-invite others or change other fields while inviting', assertFails(updateDoc(doc(C, 'games/lobby1'), { invited: arrayUnion('S'), name: 'x' })));
+await t('invited person lists their invites', assertSucceeds(getDocs(query(collection(B, 'games'), where('invited', 'array-contains', 'B')))));
+await t('invited person opens the table', assertSucceeds(getDoc(doc(B, 'games/lobby1'))));
+await t('list: someone else\'s invites is refused', assertFails(getDocs(query(collection(S, 'games'), where('invited', 'array-contains', 'B')))));
+
 // --- accounts and profiles ---
 await t('anyone signed in can make their own account record', assertSucceeds(setDoc(doc(S, 'members/S'), { name: 'Sam', joined: 1, age13: true })));
 await t('cannot read someone else\'s account record', assertFails(getDoc(doc(S, 'members/A'))));

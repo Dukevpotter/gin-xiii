@@ -84,7 +84,7 @@ service cloud.firestore {
     // A table still seating players can be opened by anyone in that table's family group.
     function inGame(g) {
       return g.hostId == request.auth.uid || request.auth.uid in g.get('players', [])
-        || request.auth.uid in g.get('members', []);
+        || request.auth.uid in g.get('members', []) || request.auth.uid in g.get('invited', []);
     }
     function gameDoc(gameId) { return get(/databases/$(database)/documents/games/$(gameId)).data; }
 
@@ -95,6 +95,10 @@ service cloud.firestore {
         && inGroup(request.resource.data.get('group', 'POTTER13'));
       allow update: if signedIn() && (resource.data.hostId == request.auth.uid
         || request.auth.uid in resource.data.get('players', [])
+        // anyone already at a table that's seating players may invite more people from its group
+        || (resource.data.status == 'lobby' && request.auth.uid in resource.data.get('members', [])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['invited'])
+            && request.resource.data.invited.hasAll(resource.data.get('invited', [])))
         // joining a table that's still seating players: you may only add yourself to its members
         || (resource.data.status == 'lobby' && inGroup(resource.data.get('group', 'POTTER13'))
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
