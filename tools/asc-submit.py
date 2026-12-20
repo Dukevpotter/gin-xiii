@@ -70,8 +70,25 @@ if os.environ.get("RELEASE") == "1":
 
 # Make sure the editable version has the newest processed build
 ver = next((v for v in vs.get("data", []) if (v["attributes"].get("appStoreState") in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED"))), None)
+NEWV = os.environ.get("NEW_VERSION", "").strip()
+if not ver and NEWV:
+    c, d = call("POST", "/v1/appStoreVersions", {"data": {"type": "appStoreVersions", "attributes": {"platform": "IOS", "versionString": NEWV, "releaseType": "MANUAL"},
+        "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}}}})
+    print("create version", NEWV, c, d.get("err", "")[:400]); ver = d.get("data")
+if ver and NEWV:
+    for i in range(40):  # wait up to ~20 min for Apple to finish processing the build
+        c, b = call("GET", f"/v1/builds?filter[app]={APP_ID}&filter[preReleaseVersion.version]={NEWV}&filter[processingState]=VALID&sort=-uploadedDate&limit=1")
+        if b.get("data"): break
+        print("waiting for build", NEWV, "to finish processing..."); time.sleep(30)
+    wn = os.environ.get("WHATS_NEW", "").strip()
+    if wn:
+        c, ls = call("GET", f"/v1/appStoreVersions/{ver['id']}/appStoreVersionLocalizations")
+        for l in ls.get("data", []):
+            c2, d2 = call("PATCH", f"/v1/appStoreVersionLocalizations/{l['id']}", {"data": {"type": "appStoreVersionLocalizations", "id": l["id"], "attributes": {"whatsNew": wn}}})
+            print("what's new", l["attributes"]["locale"], c2, d2.get("err", "")[:300])
 if ver:
-    c, b = call("GET", f"/v1/builds?filter[app]={APP_ID}&filter[processingState]=VALID&sort=-uploadedDate&limit=1")
+    q = f"&filter[preReleaseVersion.version]={NEWV}" if NEWV else ""
+    c, b = call("GET", f"/v1/builds?filter[app]={APP_ID}&filter[processingState]=VALID{q}&sort=-uploadedDate&limit=1")
     if b.get("data"):
         bd = b["data"][0]
         c2, d2 = call("PATCH", f"/v1/appStoreVersions/{ver['id']}/relationships/build", {"data": {"type": "builds", "id": bd["id"]}})
