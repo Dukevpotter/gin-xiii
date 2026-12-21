@@ -198,6 +198,20 @@ select option{color:#111}
 .field{display:grid;gap:6px;margin-bottom:10px}
 .banner{font-family:var(--display);font-size:26px;font-weight:800;color:var(--brass)}
 @media (max-width:420px){.brandicon{width:52px;height:52px;border-radius:12px}.logo{font-size:38px}.card{--cw:48px}.pile .card{--cw:58px}}
+/* Double bubble celebration */
+.dbx{position:fixed;inset:0;z-index:200;overflow:hidden;cursor:pointer}
+.dbx canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.dbx .flash{position:absolute;inset:0;background:#fff6d6;opacity:0;animation:dbflash .55s ease-out;pointer-events:none}
+.dbx .dim{position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,rgba(8,26,20,.82),rgba(3,10,7,.94));animation:dbdim 4.6s ease forwards}
+.dbx .word{position:absolute;left:0;right:0;top:32%;text-align:center;opacity:0;animation:dbword 4.6s cubic-bezier(.2,1.4,.4,1) forwards;pointer-events:none}
+.dbx .who{font-weight:700;letter-spacing:.22em;font-size:clamp(18px,5.5vw,30px);text-transform:uppercase;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+.dbx .big{font-family:var(--display);font-weight:800;font-size:clamp(52px,16vw,110px);line-height:.92;margin-top:6px;background:linear-gradient(180deg,#ffe7a3 0%,#f2c560 45%,#c98f25 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:var(--brass);filter:drop-shadow(0 4px 0 #5a3c0a) drop-shadow(0 10px 24px rgba(0,0,0,.55));animation:dbwob 1.2s ease-in-out .5s 2}
+.dbx .tag{display:inline-block;margin-top:14px;padding:6px 14px;border-radius:999px;background:var(--red);color:#fff;font-weight:700;font-size:16px;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+@keyframes dbflash{0%{opacity:0}12%{opacity:.95}100%{opacity:0}}
+@keyframes dbdim{0%{opacity:0}10%{opacity:1}85%{opacity:1}100%{opacity:0}}
+@keyframes dbword{0%{opacity:0;transform:scale(.2) rotate(-8deg)}14%{opacity:1;transform:scale(1.12) rotate(2deg)}22%{transform:scale(1) rotate(0)}85%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.25)}}
+@keyframes dbwob{0%,100%{transform:rotate(0) scale(1)}25%{transform:rotate(-3deg) scale(1.04)}75%{transform:rotate(3deg) scale(1.04)}}
+@media (prefers-reduced-motion:reduce){.dbx .word,.dbx .big,.dbx .flash{animation-duration:.01s}.dbx .word{opacity:1}}
 </style>
 </head>
 <body>
@@ -1691,7 +1705,57 @@ function ladderHTML(cur){
   return `<div class="ladder" aria-label="Wild card for each hand">${RANK_LBL.slice(1).map((l,i) => `<div class="${i === cur ? 'on' : ''}">${l}</div>`).join('')}</div>`;
 }
 
+/* Double bubble: big celebration on every phone at the table. */
+let dbGame = null, dbKey = '';
+function checkDouble(){
+  if (!G) return;
+  const L = G.lastHand, k = L && L.double ? (L.handNo + ':' + L.outBy) : '';
+  const g = String(gameId) + (solo ? ':solo' : '');
+  if (dbGame !== g){ dbGame = g; dbKey = k; return; } // don't replay an old one when you open a table
+  if (k && k !== dbKey){ dbKey = k; celebrateDouble(L.outBy === me || L.outBy === soloMe() ? 'You' : nameOf(L.outBy)); }
+}
+function celebrateDouble(name){
+  const old = document.querySelector('.dbx'); if (old) old.remove();
+  const el = document.createElement('div'); el.className = 'dbx'; el.setAttribute('role', 'alert');
+  el.innerHTML = `<div class="dim"></div><canvas></canvas><div class="flash"></div><div class="word"><div class="who">${esc(name)}</div><div class="big">DOUBLE<br>BUBBLE!</div><div class="tag">XX · −20</div></div>`;
+  document.body.appendChild(el);
+  const cv = el.querySelector('canvas'), ctx = cv.getContext('2d');
+  const COLORS = ['#d9aa4b','#ffe7a3','#b3261e','#f4eddc','#4fb58a','#e8735a','#7fc3ff'];
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
+  let parts = [], rockets = [], raf = 0, done = false; const t0 = performance.now(), timers = [];
+  const confetti = (x, y, n, spread, up) => { for (let i = 0; i < n; i++){ const a = rnd(-Math.PI/2 - spread, -Math.PI/2 + spread), v = rnd(5, up);
+    parts.push({k:'c', x, y, vx:Math.cos(a)*v, vy:Math.sin(a)*v, g:.16, drag:.985, w:rnd(5,9), h:rnd(8,14), r:rnd(0,6.28), vr:rnd(-.25,.25), c:pick(COLORS), life:rnd(150,220)}); } };
+  const burst = (x, y) => { const c = pick(COLORS), n = 46; for (let i = 0; i < n; i++){ const a = i / n * 6.283, v = rnd(2.2, 4.6) * Math.max(1, W / 400);
+    parts.push({k:'s', x, y, vx:Math.cos(a)*v, vy:Math.sin(a)*v, g:.05, drag:.975, c:Math.random() < .25 ? '#fff6d6' : c, life:rnd(55,80), max:80}); } };
+  const launch = () => rockets.push({x:rnd(W*.15, W*.85), y:H, vy:-Math.sqrt(2 * .18 * rnd(H*.5, H*.8)), vx:rnd(-.8,.8)});
+  const finish = () => { if (done) return; done = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); el.remove(); };
+  el.addEventListener('click', finish);
+  if (navigator.vibrate) try { navigator.vibrate([80, 40, 80, 40, 200]); } catch(e){}
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    timers.push(setTimeout(() => { confetti(0, H*.75, 70, .55, 15); confetti(W, H*.75, 70, .55, 15); }, 120));
+    [350, 800, 1250, 1700, 2300, 2900].forEach(d => timers.push(setTimeout(launch, d)));
+    timers.push(setTimeout(() => confetti(W/2, H*.42, 90, 1.2, 11), 450));
+    const frame = now => {
+      const t = now - t0; ctx.clearRect(0, 0, W, H);
+      if (t < 3600 && Math.random() < .12) parts.push({k:'b', x:rnd(0,W), y:H+20, vx:rnd(-.3,.3), vy:rnd(-1.4,-2.6), g:0, drag:1, rad:rnd(6,18), life:300, wob:rnd(0,6)});
+      rockets = rockets.filter(r => { r.x += r.vx; r.y += r.vy; r.vy += .18; ctx.fillStyle = '#ffe7a3'; ctx.beginPath(); ctx.arc(r.x, r.y, 2.4, 0, 6.283); ctx.fill();
+        if (r.vy >= 0){ burst(r.x, r.y); return false; } return true; });
+      parts = parts.filter(p => { p.vx *= p.drag; p.vy = p.vy * p.drag + p.g; p.x += p.vx; p.y += p.vy; p.life--;
+        if (p.k === 'c'){ p.r += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.scale(1, Math.cos(p.r*2)); ctx.fillStyle = p.c; ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h); ctx.restore(); }
+        else if (p.k === 's'){ ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, 2.4, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1; }
+        else { p.wob += .05; p.x += Math.sin(p.wob) * .4; ctx.strokeStyle = 'rgba(244,237,220,.75)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, p.rad, 0, 6.283); ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(p.x - p.rad*.35, p.y - p.rad*.35, p.rad*.22, 0, 6.283); ctx.fill(); }
+        return p.life > 0 && p.y < H + 40; });
+      if (!done) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+  }
+  timers.push(setTimeout(finish, 4700));
+}
 function render(){
+  checkDouble();
   const f = document.activeElement && document.activeElement.id;
   let html;
   if (mode === 'loading') html = `<div class="boot"><img src="/icon-512.png" alt="Gin XIII"><p class="muted">Shuffling…</p></div>`;
