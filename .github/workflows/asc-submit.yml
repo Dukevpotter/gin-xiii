@@ -6,6 +6,7 @@ on:
       submit: { description: 'Actually submit (1) or dry run (0)', default: '0' }
       release: { description: 'Release an approved version (1)', default: '0' }
       new_version: { description: 'Create this version if none is editable (e.g. 1.1)', default: '' }
+      cancel: { description: 'Pull back a waiting submission first (1)', default: '0' }
       whats_new: { description: 'What is new in this version', default: '' }
 jobs:
   submit:
@@ -20,6 +21,7 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           SUBMIT: ${{ inputs.submit }}
           RELEASE: ${{ inputs.release }}
+          CANCEL: ${{ inputs.cancel }}
           NEW_VERSION: ${{ inputs.new_version }}
           WHATS_NEW: ${{ inputs.whats_new }}
         run: |

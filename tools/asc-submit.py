@@ -68,6 +68,20 @@ if os.environ.get("RELEASE") == "1":
             print("RELEASE", v["attributes"]["versionString"], c, d.get("err", "")[:400])
     sys.exit(0)
 
+# Pull a waiting submission back so a newer build can go in its place
+if os.environ.get("CANCEL") == "1":
+    for s in subs.get("data", []):
+        if s["attributes"].get("state") in ("WAITING_FOR_REVIEW", "READY_FOR_REVIEW"):
+            c, d = call("PATCH", f"/v1/reviewSubmissions/{s['id']}", {"data": {"type": "reviewSubmissions", "id": s["id"], "attributes": {"canceled": True}}})
+            print("CANCEL", s["id"], c, d.get("err", "")[:400])
+    for i in range(30):
+        time.sleep(20)
+        c, vs = call("GET", f"/v1/apps/{APP_ID}/appStoreVersions?limit=5")
+        st = [v["attributes"].get("appStoreState") for v in vs.get("data", [])]
+        print("states", st)
+        if "DEVELOPER_REJECTED" in st or "PREPARE_FOR_SUBMISSION" in st: break
+    c, subs = call("GET", f"/v1/reviewSubmissions?filter[app]={APP_ID}&filter[platform]=IOS&limit=10")
+
 # Make sure the editable version has the newest processed build
 ver = next((v for v in vs.get("data", []) if (v["attributes"].get("appStoreState") in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED"))), None)
 NEWV = os.environ.get("NEW_VERSION", "").strip()
