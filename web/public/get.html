@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Get Gin XIII</title>
+<meta name="description" content="Family rummy card game: 13 hands, Ace to King, a different wild card each hand.">
+<meta property="og:title" content="Gin XIII">
+<meta property="og:description" content="Tap to download the family card game.">
+<meta property="og:image" content="https://gin-xiii.web.app/icon-512.png">
+<meta property="og:url" content="https://gin-xiii.web.app/get">
+<meta name="apple-itunes-app" content="app-id=6841500762">
+<link rel="icon" href="/icon-192.png">
+<script>
+(function(){
+  var IOS = 'https://apps.apple.com/app/gin-xiii/id6841500762';
+  var ANDROID = 'https://play.google.com/store/apps/details?id=com.apotheosis.ginxiii';
+  var ua = navigator.userAgent || '';
+  var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var isAndroid = /Android/i.test(ua);
+  if (isIOS) location.replace(IOS);
+  else if (isAndroid) location.replace(ANDROID);
+})();
+</script>
+<style>
+:root{--felt:#163f31;--felt-deep:#0e2b21;--ink:#f4eddc;--muted:#a8bfb0;--brass:#d9aa4b;--line:rgba(244,237,220,.16)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);
+  background:radial-gradient(120% 80% at 50% 0%,#1d5240 0%,var(--felt) 45%,var(--felt-deep) 100%)}
+.box{max-width:380px;width:100%;text-align:center}
+img{width:96px;height:96px;border-radius:22px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+h1{font-family:Georgia,serif;font-size:30px;margin:16px 0 6px}
+p{color:var(--muted);margin:0 0 22px;line-height:1.4}
+a.btn{display:block;padding:14px;margin:10px 0;border-radius:12px;text-decoration:none;font-weight:700;color:var(--ink);border:1px solid var(--line);background:rgba(244,237,220,.06)}
+a.btn.main{background:var(--brass);color:#2a1d05;border-color:transparent}
+.code{margin-top:22px;padding:14px;border-radius:12px;border:1px dashed var(--brass)}
+.code b{display:block;font-size:24px;letter-spacing:.12em;color:var(--brass);margin-top:4px}
+</style>
+</head>
+<body>
+<div class="box">
+  <img src="/icon-512.png" alt="">
+  <h1>Gin XIII</h1>
+  <p>The family card game. Pick where you want to play.</p>
+  <a class="btn main" href="https://apps.apple.com/app/gin-xiii/id6841500762">iPhone or iPad: App Store</a>
+  <a class="btn main" href="https://play.google.com/store/apps/details?id=com.apotheosis.ginxiii">Android: Google Play</a>
+  <a class="btn" href="/">Play in your web browser</a>
+</div>
+</body>
+</html>
