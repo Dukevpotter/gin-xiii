@@ -2,7 +2,7 @@
 // Run: npx firebase emulators:exec --only firestore --project demo-gin "node tests/rules.test.mjs"
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, arrayUnion, arrayRemove, deleteField } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, addDoc, arrayUnion, arrayRemove, deleteField } from 'firebase/firestore';
 
 const env = await initializeTestEnvironment({ projectId: 'demo-gin', firestore: { rules: readFileSync('firestore.rules', 'utf8') } });
 await env.withSecurityRulesDisabled(async c => {
@@ -14,6 +14,7 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'games/play1'), { id: 'play1', group: 'POTTER13', hostId: 'A', members: ['A', 'B'], players: ['A', 'B', 'bot-0'], status: 'playing', created: 2, rev: 3 });
   await setDoc(doc(db, 'games/play1/seats/A'), { uid: 'A' });
   await setDoc(doc(db, 'games/play1/reactions/r1'), { uid: 'A', text: 'Ha!', at: 1 });
+  await setDoc(doc(db, 'games/play1/chat/m1'), { uid: 'A', text: 'hi', at: 1 });
   await setDoc(doc(db, 'games/old1'), { id: 'old1', hostId: 'B', players: ['B', 'C'], status: 'finished', created: 3, rev: 9 });
   await setDoc(doc(db, 'profiles/A'), { name: 'Duke', rating: 1000 });
 });
@@ -51,6 +52,19 @@ await t('group member not at table cannot read a game in progress', assertFails(
 await t('outsider cannot read its seats', assertFails(getDocs(collection(C, 'games/play1/seats'))));
 await t('outsider cannot read its reactions', assertFails(getDocs(collection(C, 'games/play1/reactions'))));
 await t('player reads reactions', assertSucceeds(getDocs(collection(B, 'games/play1/reactions'))));
+await t('player reads table chat', assertSucceeds(getDocs(collection(B, 'games/play1/chat'))));
+await t('outsider cannot read table chat', assertFails(getDocs(collection(C, 'games/play1/chat'))));
+await t('player sends a chat message', assertSucceeds(addDoc(collection(B, 'games/play1/chat'), { uid: 'B', text: 'nice', at: 5 })));
+await t('cannot send chat as someone else', assertFails(addDoc(collection(B, 'games/play1/chat'), { uid: 'A', text: 'x', at: 5 })));
+await t('outsider cannot send chat', assertFails(addDoc(collection(C, 'games/play1/chat'), { uid: 'C', text: 'x', at: 5 })));
+await t('chat message too long', assertFails(addDoc(collection(B, 'games/play1/chat'), { uid: 'B', text: 'x'.repeat(281), at: 5 })));
+await t('chat message no extra fields', assertFails(addDoc(collection(B, 'games/play1/chat'), { uid: 'B', text: 'x', at: 5, name: 'y' })));
+await t('cannot delete someone else\'s message', assertFails(deleteDoc(doc(B, 'games/play1/chat/m1'))));
+await t('can delete own message', assertSucceeds(deleteDoc(doc(A, 'games/play1/chat/m1'))));
+await t('anyone signed in files a report', assertSucceeds(addDoc(collection(B, 'reports'), { by: 'B', about: 'A', gameId: 'play1', msgId: 'm1', text: 'hi', at: 5 })));
+await t('cannot file a report as someone else', assertFails(addDoc(collection(B, 'reports'), { by: 'A', about: 'C', gameId: 'play1', msgId: 'm1', text: 'hi', at: 5 })));
+await t('players cannot read reports', assertFails(getDocs(collection(B, 'reports'))));
+await t('block list saved on own member record', assertSucceeds(setDoc(doc(B, 'members/B'), { blocked: ['A'] }, { merge: true })));
 await t('player of an old game reads it', assertSucceeds(getDoc(doc(C, 'games/old1'))));
 await t('group member opens a lobby from an invite', assertSucceeds(getDoc(doc(C, 'games/lobby1'))));
 await t('group member sees lobby seats', assertSucceeds(getDocs(collection(C, 'games/lobby1/seats'))));
