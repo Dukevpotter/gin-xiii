@@ -59,6 +59,8 @@ await t('cannot send chat as someone else', assertFails(addDoc(collection(B, 'ga
 await t('outsider cannot send chat', assertFails(addDoc(collection(C, 'games/play1/chat'), { uid: 'C', text: 'x', at: 5 })));
 await t('chat message too long', assertFails(addDoc(collection(B, 'games/play1/chat'), { uid: 'B', text: 'x'.repeat(281), at: 5 })));
 await t('chat message no extra fields', assertFails(addDoc(collection(B, 'games/play1/chat'), { uid: 'B', text: 'x', at: 5, name: 'y' })));
+await t('@mention someone at the table', assertSucceeds(addDoc(collection(B, 'games/play1/chat'), { uid: 'B', text: '@Duke hi', at: 6, to: ['A'] })));
+await t('cannot @mention someone not at the table', assertFails(addDoc(collection(B, 'games/play1/chat'), { uid: 'B', text: '@C hi', at: 6, to: ['C'] })));
 await t('cannot delete someone else\'s message', assertFails(deleteDoc(doc(B, 'games/play1/chat/m1'))));
 await t('can delete own message', assertSucceeds(deleteDoc(doc(A, 'games/play1/chat/m1'))));
 await t('anyone signed in files a report', assertSucceeds(addDoc(collection(B, 'reports'), { by: 'B', about: 'A', gameId: 'play1', msgId: 'm1', text: 'hi', at: 5 })));

@@ -128,8 +128,11 @@ service cloud.firestore {
       match /chat/{m} {
         allow read: if signedIn() && inGame(gameDoc(gameId));
         allow create: if signedIn() && inGame(gameDoc(gameId)) && request.resource.data.uid == request.auth.uid
-          && request.resource.data.keys().hasOnly(['uid', 'text', 'at'])
+          && request.resource.data.keys().hasOnly(['uid', 'text', 'at', 'to'])
           && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 280
+          // @mentions may only name people playing at this table
+          && (!('to' in request.resource.data) || (request.resource.data.to is list && request.resource.data.to.size() <= 12
+              && gameDoc(gameId).players.hasAll(request.resource.data.to)))
           && request.resource.data.at is number;
         allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       }
