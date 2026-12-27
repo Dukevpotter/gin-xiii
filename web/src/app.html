@@ -936,21 +936,41 @@ function mentionsIn(text){
 }
 function markMentions(html){ return html.replace(/(^|\s)(@[^\s@]{1,24})/g, '$1<b class="at">$2</b>'); }
 function chatUnread(){ return chatMsgs.filter(m => m.uid !== me && m.at > chatSeenAt && !blocked.has(m.uid) && !hiddenMsgs.has(m.id)).length; }
-function chatSheet(){
+let chatRoot = null, chatLast = {};
+function chatRowsHTML(){
   const list = chatMsgs.filter(m => !blocked.has(m.uid) && !hiddenMsgs.has(m.id));
-  const rows = list.map(m => {
+  return list.map(m => {
     const mine = m.uid === me;
     const menu = chatMenu === m.id ? `<div class="chatmenu"><button class="btn small" data-act="chatReport" data-id="${esc(m.id)}">Report message</button><button class="btn small" data-act="chatBlock" data-id="${esc(m.uid)}">Block ${esc(nameOf(m.uid))}</button><button class="btn small" data-act="chatMenu" data-id="">Cancel</button></div>` : '';
     return `<div class="cmsg ${mine ? 'me' : ''}"><div class="cwho">${esc(mine ? 'You' : nameOf(m.uid))}</div><div class="ctext${isEmojiOnly(m.text) ? ' big' : ''}">${markMentions(esc(clean(m.text)))}</div>${mine ? '' : `<button class="linkbtn cmore" data-act="chatMenu" data-id="${esc(m.id)}" aria-label="Report or block">···</button>`}${menu}</div>`;
   }).join('') || '<p class="muted" style="text-align:center;margin:18px 0">No messages yet. Say something!</p>';
+}
+function chatExtraHTML(){
+  const ats = mentionable().map(u => String(nameOf(u)).split(/\s+/)[0]);
+  return `<div class="emojirow">${EMOJIS.map(e => `<button type="button" class="emo" data-act="chatEmoji" data-v="${e}" aria-label="Send ${e}">${e}</button>`).join('')}</div>` +
+    (ats.length ? `<div class="atrow">${ats.map(n => `<button type="button" class="btn small" data-act="chatAt" data-v="${esc(n)}">@${esc(n)}</button>`).join('')}</div>` : '');
+}
+function chatBlockedHTML(){
   const bl = [...blocked];
-  const blockedRow = bl.length ? `<p class="muted" style="font-size:13px;margin:10px 0 0">Blocked: ${bl.map(u => `${esc(nameOf(u))} <button class="linkbtn" style="font-size:13px;padding:0" data-act="chatUnblock" data-id="${esc(u)}">Unblock</button>`).join(' · ')}</p>` : '';
-  return `<div class="sheet" data-act="closechat"><div class="panel chatpanel" data-stop="1"><div class="section-h"><h2 style="font-size:22px">Table chat</h2><button class="btn small" data-act="closechat">Close</button></div>
-    <div class="clog" id="clog">${rows}</div>
-    <div class="emojirow">${EMOJIS.map(e => `<button type="button" class="emo" data-act="chatEmoji" data-v="${e}" aria-label="Send ${e}">${e}</button>`).join('')}</div>
-    ${mentionable().length ? `<div class="atrow">${mentionable().map(u => `<button type="button" class="btn small" data-act="chatAt" data-v="${esc(String(nameOf(u)).split(/\s+/)[0])}">@${esc(String(nameOf(u)).split(/\s+/)[0])}</button>`).join('')}</div>` : ''}
-    <form class="crow" data-form="chat"><input id="chatin" maxlength="280" autocomplete="off" enterkeyhint="send" placeholder="Say something to the table" value="${esc(chatDraft)}"><button type="button" class="btn primary" data-act="chatSend">Send</button></form>
-    <p class="muted" style="font-size:12px;margin:8px 0 0">Only people at this table see this. Put @ and a name in front of a message to send that person a notification. Tap ··· on a message to report it or block someone.</p>${blockedRow}</div></div>`;
+  return bl.length ? `<p class="muted" style="font-size:13px;margin:10px 0 0">Blocked: ${bl.map(u => `${esc(nameOf(u))} <button class="linkbtn" style="font-size:13px;padding:0" data-act="chatUnblock" data-id="${esc(u)}">Unblock</button>`).join(' · ')}</p>` : '';
+}
+function syncChat(){
+  const want = showChat && gameId && G && !solo;
+  if (!want){ if (chatRoot){ chatRoot.remove(); chatRoot = null; chatLast = {}; } return; }
+  if (!chatRoot){
+    chatRoot = document.createElement('div'); chatRoot.className = 'sheet chatsheet'; chatRoot.dataset.act = 'closechat';
+    chatRoot.innerHTML = `<div class="panel chatpanel" data-stop="1"><div class="section-h"><h2 style="font-size:22px">Table chat</h2><button class="btn small" data-act="closechat">Close</button></div>
+      <div class="clog" id="clog"></div><div id="cextra"></div>
+      <form class="crow" data-form="chat"><input id="chatin" maxlength="280" autocomplete="off" enterkeyhint="send" placeholder="Say something to the table"><button type="button" class="btn primary" data-act="chatSend">Send</button></form>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">Only people at this table see this. Put @ and a name in front of a message to send that person a notification. Tap ··· on a message to report it or block someone.</p><div id="cblocked"></div></div>`;
+    chatRoot.addEventListener('click', onClick); chatRoot.addEventListener('input', onInput); chatRoot.addEventListener('submit', onSubmit);
+    document.body.appendChild(chatRoot); chatLast = {};
+  }
+  const inp = chatRoot.querySelector('#chatin'); if (inp.value !== chatDraft) inp.value = chatDraft;
+  const set = (id, html) => { if (chatLast[id] !== html){ chatLast[id] = html; chatRoot.querySelector('#' + id).innerHTML = html; return true; } return false; };
+  const l = chatRoot.querySelector('#clog'), stick = l.scrollHeight - l.scrollTop - l.clientHeight < 80;
+  if (set('clog', chatRowsHTML()) && stick) l.scrollTop = l.scrollHeight;
+  set('cextra', chatExtraHTML()); set('cblocked', chatBlockedHTML());
 }
 function showBubble(uid, text, forMe){
   const id = Math.random().toString(36).slice(2);
@@ -1077,7 +1097,7 @@ const act = {
     const text = (emoji || chatDraft || '').trim().slice(0, 280);
     if (!text || !gameId || solo) return;
     if (Date.now() < chatCooldown) return toast('Give it a second.');
-    chatCooldown = Date.now() + 1000; if (!emoji) chatDraft = ''; render(); chatScroll(true);
+    chatCooldown = Date.now() + 1000; if (!emoji) chatDraft = ''; syncChat(); chatScroll(true);
     const to = mentionsIn(text), msg = { uid: me, text: clean(text), at: Date.now() };
     if (to.length) msg.to = to;
     try { await db.collection('games/' + gameId + '/chat').add(msg); if (to.length) toast(`Sent. ${to.map(nameOf).join(' and ')} will get a notification.`); }
@@ -1274,9 +1294,8 @@ function render(){
   else if (gameId) html = renderGame();
   else html = renderHome(false);
   html += bubbles.length ? `<div class="bubbles" aria-live="polite">${bubbles.map(b => `<div class="bubble${b.forMe ? ' forme' : ''}${b.emo ? ' emobig' : ''}">${esc(b.text)}</div>`).join('')}</div>` : '';
-  const cl = document.getElementById('clog'), stick = !cl || cl.scrollHeight - cl.scrollTop - cl.clientHeight < 80;
   app.innerHTML = html;
-  if (showChat) chatScroll(stick);
+  syncChat();
   if (f){ const el = document.getElementById(f); if (el){ el.focus(); if (el.setSelectionRange && el.value != null){ const l = el.value.length; try { el.setSelectionRange(l, l); } catch(e){} } } }
 }
 
@@ -1666,7 +1685,7 @@ function renderTable(back){
     ${G.status !== 'playing' ? resultSheet() : ''}
     ${showScores ? scoreSheet() : ''}
     ${whyFor ? whySheet() : ''}
-    ${showChat && !solo ? chatSheet() : ''}`;
+`;
 }
 function whySheet(){
   const u = whyFor; const lines = (G.why && G.why[u]) || [];
@@ -1748,10 +1767,10 @@ function resultSheet(){
 }
 
 /* ---------- events ---------- */
-app.addEventListener('click', e => {
+function onClick(e){
   const t = e.target.closest('[data-act]');
   if (!t) return;
-  if (t.dataset.act === 'closescores' && e.target.closest('[data-stop]') && !e.target.closest('button')) return;
+  if (t.classList.contains('sheet') && e.target.closest('[data-stop]')) return; // taps inside a panel never close it
   const a = t.dataset.act;
   if (a === 'open') location.hash = 'game-' + t.dataset.id;
   else if (a === 'alertpref'){ lsSet('gin13-alerts', t.dataset.v); if (t.dataset.v !== 'off'){ haptic('turn'); if (t.dataset.v === 'sound') chime(); } render(); }
@@ -1823,7 +1842,7 @@ app.addEventListener('click', e => {
   else if (a === 'closechat'){ showChat = false; chatMenu = null; chatSeenAt = Date.now(); render(); }
   else if (a === 'chatSend') act.chatSend();
   else if (a === 'chatEmoji') act.chatSend(t.dataset.v);
-  else if (a === 'chatAt'){ chatDraft = (chatDraft && !/\s$/.test(chatDraft) ? chatDraft + ' ' : chatDraft) + '@' + t.dataset.v + ' '; render(); const i = document.getElementById('chatin'); if (i){ i.focus(); const l = i.value.length; try { i.setSelectionRange(l, l); } catch(e){} } }
+  else if (a === 'chatAt'){ chatDraft = (chatDraft && !/\s$/.test(chatDraft) ? chatDraft + ' ' : chatDraft) + '@' + t.dataset.v + ' '; syncChat(); const i = document.getElementById('chatin'); if (i){ i.focus(); const l = i.value.length; try { i.setSelectionRange(l, l); } catch(e){} } }
   else if (a === 'chatMenu'){ chatMenu = t.dataset.id || null; render(); }
   else if (a === 'chatReport') act.chatReport(t.dataset.id);
   else if (a === 'chatBlock') act.chatBlock(t.dataset.id, true);
@@ -1834,13 +1853,14 @@ app.addEventListener('click', e => {
   else if (a === 'signout') auth.out();
   else if (a === 'authmode'){ authMode = authMode === 'create' ? 'signin' : 'create'; authError = ''; render(); }
   else if (a === 'install' && installEvt){ installEvt.prompt(); installEvt = null; render(); }
-});
+}
+app.addEventListener('click', onClick);
 app.addEventListener('change', e => {
   if (e.target.id === 'agem') ageMonth = e.target.value;
   if (e.target.id === 'agey') ageYear = e.target.value;
   if (e.target.id === 'ctopic') contactTopic = e.target.value;
 });
-app.addEventListener('input', e => {
+function onInput(e){
   if (e.target.id === 'nick'){ nick = e.target.value; lsSet('gen13-nick', nick); }
   if (e.target.id === 'gname'){ newName = e.target.value; }
   if (e.target.id === 'grpname') grpName = e.target.value;
@@ -1853,8 +1873,10 @@ app.addEventListener('input', e => {
   if (e.target.id === 'ctext') contactText = e.target.value;
   if (e.target.id === 'reauthpw') reauthPw = e.target.value;
   if (e.target.id === 'chatin') chatDraft = e.target.value;
-});
-app.addEventListener('submit', e => { if (e.target.dataset.form === 'chat'){ e.preventDefault(); act.chatSend(); } });
+}
+function onSubmit(e){ if (e.target.dataset.form === 'chat'){ e.preventDefault(); act.chatSend(); } }
+app.addEventListener('input', onInput);
+app.addEventListener('submit', onSubmit);
 function chatScroll(force){ const l = document.getElementById('clog'); if (l && (force || l.scrollHeight - l.scrollTop - l.clientHeight < 80)) l.scrollTop = l.scrollHeight; }
 
 render();
