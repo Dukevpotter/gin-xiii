@@ -240,6 +240,11 @@ select option{color:#111}
 .chatmenu{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .crow{display:flex;gap:8px;margin-top:10px}
 .atrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.emojirow{display:flex;gap:4px;overflow-x:auto;margin-top:10px;padding-bottom:2px}
+.emo{flex:0 0 auto;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(244,237,220,.06);font-size:24px;line-height:1;cursor:pointer}
+.emo:active{transform:scale(.9)}
+.ctext.big{font-size:30px;line-height:1.1}
+.bubble.emobig{font-size:26px;padding:6px 14px}
 .ctext .at{color:var(--brass)}
 .bubble.forme{background:var(--brass);color:#2a1d05;box-shadow:0 0 0 3px rgba(255,231,163,.6),0 6px 18px rgba(0,0,0,.35)}
 .crow input{flex:1;min-width:0}
@@ -917,6 +922,8 @@ async function commit(mut, opts = {}){
 /* Computer players: in solo games this phone plays them; at family tables the host's phone does,
    with other players' phones stepping in after a pause if the host is away. A transaction keeps a move from happening twice. */
 /* ---------- table chat ---------- */
+const EMOJIS = ['😂','🔥','👏','😤','😬','🙄','💀','🎉','😎','🤞'];
+const isEmojiOnly = t => /^(\p{Extended_Pictographic}|\p{Emoji_Component}|\s){1,8}$/u.test(String(t)) && /\p{Extended_Pictographic}/u.test(String(t));
 const BAD_WORDS = ['fuck','fucking','fucker','motherfucker','shit','shitty','bullshit','bitch','bitches','asshole','bastard','dick','dickhead','cunt','pussy','cock','whore','slut','piss','damn','goddamn','crap','fag','faggot','retard','retarded','nigger','nigga','spic','chink','kike','twat','wanker','prick','douche','douchebag','jackass','dumbass','dipshit'];
 const BAD_RE = new RegExp('\\b(' + BAD_WORDS.join('|') + ')\\b', 'gi');
 function clean(t){ return String(t || '').replace(BAD_RE, w => w[0] + '*'.repeat(w.length - 1)); }
@@ -934,19 +941,20 @@ function chatSheet(){
   const rows = list.map(m => {
     const mine = m.uid === me;
     const menu = chatMenu === m.id ? `<div class="chatmenu"><button class="btn small" data-act="chatReport" data-id="${esc(m.id)}">Report message</button><button class="btn small" data-act="chatBlock" data-id="${esc(m.uid)}">Block ${esc(nameOf(m.uid))}</button><button class="btn small" data-act="chatMenu" data-id="">Cancel</button></div>` : '';
-    return `<div class="cmsg ${mine ? 'me' : ''}"><div class="cwho">${esc(mine ? 'You' : nameOf(m.uid))}</div><div class="ctext">${markMentions(esc(clean(m.text)))}</div>${mine ? '' : `<button class="linkbtn cmore" data-act="chatMenu" data-id="${esc(m.id)}" aria-label="Report or block">···</button>`}${menu}</div>`;
+    return `<div class="cmsg ${mine ? 'me' : ''}"><div class="cwho">${esc(mine ? 'You' : nameOf(m.uid))}</div><div class="ctext${isEmojiOnly(m.text) ? ' big' : ''}">${markMentions(esc(clean(m.text)))}</div>${mine ? '' : `<button class="linkbtn cmore" data-act="chatMenu" data-id="${esc(m.id)}" aria-label="Report or block">···</button>`}${menu}</div>`;
   }).join('') || '<p class="muted" style="text-align:center;margin:18px 0">No messages yet. Say something!</p>';
   const bl = [...blocked];
   const blockedRow = bl.length ? `<p class="muted" style="font-size:13px;margin:10px 0 0">Blocked: ${bl.map(u => `${esc(nameOf(u))} <button class="linkbtn" style="font-size:13px;padding:0" data-act="chatUnblock" data-id="${esc(u)}">Unblock</button>`).join(' · ')}</p>` : '';
   return `<div class="sheet" data-act="closechat"><div class="panel chatpanel" data-stop="1"><div class="section-h"><h2 style="font-size:22px">Table chat</h2><button class="btn small" data-act="closechat">Close</button></div>
     <div class="clog" id="clog">${rows}</div>
+    <div class="emojirow">${EMOJIS.map(e => `<button type="button" class="emo" data-act="chatEmoji" data-v="${e}" aria-label="Send ${e}">${e}</button>`).join('')}</div>
     ${mentionable().length ? `<div class="atrow">${mentionable().map(u => `<button type="button" class="btn small" data-act="chatAt" data-v="${esc(String(nameOf(u)).split(/\s+/)[0])}">@${esc(String(nameOf(u)).split(/\s+/)[0])}</button>`).join('')}</div>` : ''}
     <form class="crow" data-form="chat"><input id="chatin" maxlength="280" autocomplete="off" enterkeyhint="send" placeholder="Say something to the table" value="${esc(chatDraft)}"><button type="button" class="btn primary" data-act="chatSend">Send</button></form>
     <p class="muted" style="font-size:12px;margin:8px 0 0">Only people at this table see this. Put @ and a name in front of a message to send that person a notification. Tap ··· on a message to report it or block someone.</p>${blockedRow}</div></div>`;
 }
 function showBubble(uid, text, forMe){
   const id = Math.random().toString(36).slice(2);
-  bubbles.push({ id, text: `${nameOf(uid)}: ${text}`, forMe: !!forMe }); bubbles = bubbles.slice(-3); render();
+  bubbles.push({ id, text: `${nameOf(uid)}: ${text}`, forMe: !!forMe, emo: isEmojiOnly(text) }); bubbles = bubbles.slice(-3); render();
   setTimeout(() => { bubbles = bubbles.filter(b => b.id !== id); render(); }, Math.min(9000, 4200 + String(text).length * 40));
 }
 function isBotU(u){ return !!(G && G.bots && G.bots[u]); }
@@ -1065,15 +1073,15 @@ const act = {
     try { await navigator.clipboard.writeText(text); toast('Invite copied. Paste it in a text to your family.'); }
     catch(e){ toast('Copy this link: ' + link); }
   },
-  async chatSend(){
-    const text = (chatDraft || '').trim().slice(0, 280);
+  async chatSend(emoji){
+    const text = (emoji || chatDraft || '').trim().slice(0, 280);
     if (!text || !gameId || solo) return;
     if (Date.now() < chatCooldown) return toast('Give it a second.');
-    chatCooldown = Date.now() + 1000; chatDraft = ''; render(); chatScroll(true);
+    chatCooldown = Date.now() + 1000; if (!emoji) chatDraft = ''; render(); chatScroll(true);
     const to = mentionsIn(text), msg = { uid: me, text: clean(text), at: Date.now() };
     if (to.length) msg.to = to;
     try { await db.collection('games/' + gameId + '/chat').add(msg); if (to.length) toast(`Sent. ${to.map(nameOf).join(' and ')} will get a notification.`); }
-    catch(e){ chatDraft = text; render(); toast("Couldn't send that. Check your connection."); }
+    catch(e){ if (!emoji) chatDraft = text; render(); toast("Couldn't send that. Check your connection."); }
   },
   async chatReport(id){
     const m = chatMsgs.find(x => x.id === id); chatMenu = null; if (!m) return render();
@@ -1265,7 +1273,7 @@ function render(){
   else if (page === 'inbox') html = renderInbox();
   else if (gameId) html = renderGame();
   else html = renderHome(false);
-  html += bubbles.length ? `<div class="bubbles" aria-live="polite">${bubbles.map(b => `<div class="bubble${b.forMe ? ' forme' : ''}">${esc(b.text)}</div>`).join('')}</div>` : '';
+  html += bubbles.length ? `<div class="bubbles" aria-live="polite">${bubbles.map(b => `<div class="bubble${b.forMe ? ' forme' : ''}${b.emo ? ' emobig' : ''}">${esc(b.text)}</div>`).join('')}</div>` : '';
   const cl = document.getElementById('clog'), stick = !cl || cl.scrollHeight - cl.scrollTop - cl.clientHeight < 80;
   app.innerHTML = html;
   if (showChat) chatScroll(stick);
@@ -1646,8 +1654,8 @@ function renderTable(back){
   }
 
   const coachBox = coachHTML(myTurn, wr);
-  const reactBar = (!solo && amPlayer && showReact) ? `<div class="reactbar">${REACTIONS.map(r => `<button class="btn small" data-act="react" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div>` : '';
-  return `<div class="topbar">${back}<div class="row" style="gap:6px">${!solo && amPlayer ? `<button class="btn small chatbtn" data-act="openchat">Chat${chatUnread() ? `<span class="badge">${chatUnread()}</span>` : ''}</button><button class="btn small" data-act="toggleReact" aria-expanded="${showReact}">React</button>` : ''}${solo ? `<button class="btn small" data-act="soloQuit">${confirmQuit ? 'Tap again to quit' : 'Quit game'}</button>` : ''}<button class="btn small" data-act="scores">Scores</button></div></div>
+  const reactBar = '';
+  return `<div class="topbar">${back}<div class="row" style="gap:6px">${!solo && amPlayer ? `<button class="btn small chatbtn" data-act="openchat">Chat${chatUnread() ? `<span class="badge">${chatUnread()}</span>` : ''}</button>` : ''}${solo ? `<button class="btn small" data-act="soloQuit">${confirmQuit ? 'Tap again to quit' : 'Quit game'}</button>` : ''}<button class="btn small" data-act="scores">Scores</button></div></div>
     <div class="topbar"><div><div class="handno">Hand ${G.handNo + 1} of 13</div><div class="muted" style="font-size:13px">${esc(nameOf(G.players[G.dealer]))} dealt · ${esc(nameOf(G.players[(G.dealer + 1) % N]))} played first</div></div><span class="wildbadge">Wild: ${RANK_PLURAL[wr]} + Jokers</span></div>
     ${ladderHTML(G.handNo)}
     ${coachBox ? `<div style="margin-top:12px">${coachBox}</div>` : ''}
@@ -1814,6 +1822,7 @@ app.addEventListener('click', e => {
   else if (a === 'openchat'){ showChat = true; chatMenu = null; chatSeenAt = Date.now(); render(); chatScroll(true); }
   else if (a === 'closechat'){ showChat = false; chatMenu = null; chatSeenAt = Date.now(); render(); }
   else if (a === 'chatSend') act.chatSend();
+  else if (a === 'chatEmoji') act.chatSend(t.dataset.v);
   else if (a === 'chatAt'){ chatDraft = (chatDraft && !/\s$/.test(chatDraft) ? chatDraft + ' ' : chatDraft) + '@' + t.dataset.v + ' '; render(); const i = document.getElementById('chatin'); if (i){ i.focus(); const l = i.value.length; try { i.setSelectionRange(l, l); } catch(e){} } }
   else if (a === 'chatMenu'){ chatMenu = t.dataset.id || null; render(); }
   else if (a === 'chatReport') act.chatReport(t.dataset.id);
