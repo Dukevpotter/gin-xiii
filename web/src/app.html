@@ -961,7 +961,7 @@ function syncChat(){
     chatRoot = document.createElement('div'); chatRoot.className = 'sheet chatsheet'; chatRoot.dataset.act = 'closechat';
     chatRoot.innerHTML = `<div class="panel chatpanel" data-stop="1"><div class="section-h"><h2 style="font-size:22px">Table chat</h2><button class="btn small" data-act="closechat">Close</button></div>
       <div class="clog" id="clog"></div><div id="cextra"></div>
-      <form class="crow" data-form="chat"><input id="chatin" maxlength="280" autocomplete="off" enterkeyhint="send" placeholder="Say something to the table"><button type="button" class="btn primary" data-act="chatSend">Send</button></form>
+      <form class="crow" data-form="chat"><input id="chatin" maxlength="280" autocomplete="off" enterkeyhint="send" placeholder="Type a message…"><button type="button" class="btn primary" data-act="chatSend">Send</button></form>
       <p class="muted" style="font-size:12px;margin:8px 0 0">Only people at this table see this. Put @ and a name in front of a message to send that person a notification. Tap ··· on a message to report it or block someone.</p><div id="cblocked"></div></div>`;
     chatRoot.addEventListener('click', onClick); chatRoot.addEventListener('input', onInput); chatRoot.addEventListener('submit', onSubmit);
     document.body.appendChild(chatRoot); chatLast = {};
