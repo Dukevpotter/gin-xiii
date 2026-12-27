@@ -89,3 +89,8 @@ Rejected again for the full description. Play's checker also flagged the short d
 ("a new wild every hand" — "new"). Resubmitted with:
 - Short: "Family rummy card game: 13 hands, Ace to King, a different wild card each hand."
 - Full description: no ALL-CAPS headers, and none of: new, now, free, best, top, rating, level, rank, ad/ads.
+
+## Table chat (Dec 26 2026)
+- Apple App Privacy: add **User Content → Other User Content** (chat messages), linked to the user, App Functionality, no tracking.
+- Google Play Data safety: **Messages → Other in-app messages** already declared; add "table chat" to its description, App functionality.
+- Apple 1.2 (user-generated content): filter (word mask), report (··· → Report, owner gets a push), block (··· → Block, members/{uid}.blocked), terms state zero tolerance, contact in Support.

@@ -2,7 +2,7 @@
 //  - Table invites: "Duke started a table and asked you to join"
 //  - Your turn / your deal, when the game moves to you
 // Each phone's push subscription is saved on that person's private account record (members/{uid}.push).
-const { onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const { onDocumentUpdated, onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { defineSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const webpush = require('web-push');
@@ -64,4 +64,29 @@ exports.gamePush = onDocumentUpdated({ document: 'games/{id}', secrets: [VAPID_P
     jobs.push(pushTo(turnUid, { title: 'Gin XIII', body, url: '/#game-' + id, tag: 'turn-' + id }));
   }
   await Promise.all(jobs);
+});
+
+// Table chat: a message with @Name sends that person a notification (only people at the table can be named).
+exports.chatMention = onDocumentCreated({ document: 'games/{id}/chat/{m}', secrets: [VAPID_PUBLIC, VAPID_PRIVATE], region: 'us-central1', retry: false }, async ev => {
+  const m = ev.data && ev.data.data(); if (!m || !Array.isArray(m.to) || !m.to.length) return;
+  const id = ev.params.id, g = (await db.doc('games/' + id).get()).data() || {};
+  const players = new Set(g.players || []), from = (g.nicks && g.nicks[m.uid]) || 'Someone', table = g.name || 'your table';
+  webpush.setVapidDetails('mailto:duke@apotheosisconsulting.io', VAPID_PUBLIC.value(), VAPID_PRIVATE.value());
+  const text = String(m.text || '').slice(0, 140);
+  await Promise.all([...new Set(m.to)].filter(u => u !== m.uid && players.has(u)).map(async u => {
+    const mem = await db.doc('members/' + u).get();
+    if (mem.exists && (mem.data().blocked || []).includes(m.uid)) return; // they blocked the sender
+    return pushTo(u, { title: `${from} at ${table}`, body: text, url: '/#game-' + id, tag: 'chat-' + id });
+  }));
+});
+
+// A chat message was reported: tell the owner right away so it can be reviewed within a day.
+const OWNER_EMAIL = 'duke.v.potter@gmail.com';
+exports.reportAlert = onDocumentCreated({ document: 'reports/{r}', secrets: [VAPID_PUBLIC, VAPID_PRIVATE], region: 'us-central1', retry: false }, async ev => {
+  const r = ev.data && ev.data.data(); if (!r) return;
+  try {
+    const owner = await admin.auth().getUserByEmail(OWNER_EMAIL);
+    webpush.setVapidDetails('mailto:duke@apotheosisconsulting.io', VAPID_PUBLIC.value(), VAPID_PRIVATE.value());
+    await pushTo(owner.uid, { title: 'Gin XIII: chat message reported', body: String(r.text || '').slice(0, 140), url: '/', tag: 'report-' + ev.params.r });
+  } catch (e) { console.warn('report alert failed', e && e.message); }
 });

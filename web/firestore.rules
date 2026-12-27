@@ -13,6 +13,14 @@ service cloud.firestore {
         && request.auth.uid in get(groupPath(code)).data.members;
     }
 
+    // Reports of chat messages. Anyone signed in can file one as themselves; only the owner reviews them (Firebase console).
+    match /reports/{r} {
+      allow create: if signedIn() && request.resource.data.by == request.auth.uid
+        && request.resource.data.keys().hasOnly(['by', 'about', 'gameId', 'msgId', 'text', 'at'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 300;
+      allow read, update, delete: if isAdmin();
+    }
+
     // Old shared family code. Nothing reads it any more; kept closed.
     match /config/{doc} { allow read, write: if false; }
 
@@ -116,7 +124,20 @@ service cloud.firestore {
           || gameDoc(gameId).hostId == request.auth.uid);
       }
 
-      // Quick reactions: only the preset phrases, so there is no typed chat to moderate.
+      // Table chat: only people at the table read or write it; short text messages as yourself.
+      match /chat/{m} {
+        allow read: if signedIn() && inGame(gameDoc(gameId));
+        allow create: if signedIn() && inGame(gameDoc(gameId)) && request.resource.data.uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'text', 'at', 'to'])
+          && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 280
+          // @mentions may only name people playing at this table
+          && (!('to' in request.resource.data) || (request.resource.data.to is list && request.resource.data.to.size() <= 12
+              && gameDoc(gameId).players.hasAll(request.resource.data.to)))
+          && request.resource.data.at is number;
+        allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      }
+
+      // Quick reactions: only the preset phrases.
       match /reactions/{r} {
         allow read: if signedIn() && inGame(gameDoc(gameId));
         allow create: if signedIn() && inGame(gameDoc(gameId)) && request.resource.data.uid == request.auth.uid
