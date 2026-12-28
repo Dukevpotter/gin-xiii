@@ -15,6 +15,11 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'games/play1/seats/A'), { uid: 'A' });
   await setDoc(doc(db, 'games/play1/reactions/r1'), { uid: 'A', text: 'Ha!', at: 1 });
   await setDoc(doc(db, 'games/play1/chat/m1'), { uid: 'A', text: 'hi', at: 1 });
+  await setDoc(doc(db, 'games/open1'), { id: 'open1', group: 'POTTER13', hostId: 'A', members: ['A', 'B'], status: 'lobby', open: true, size: 2, created: 3, rev: 0 });
+  await setDoc(doc(db, 'games/open1/seats/A'), { uid: 'A' });
+  await setDoc(doc(db, 'games/open1/seats/B'), { uid: 'B' });
+  await setDoc(doc(db, 'games/sched1'), { id: 'sched1', group: 'POTTER13', hostId: 'A', members: ['A'], invited: ['B', 'C'], going: ['A'], notGoing: [], status: 'lobby', startAt: 9e12, size: 3, created: 4, rev: 0 });
+  await setDoc(doc(db, 'announcements/old'), { title: 't', body: 'b', at: 1, by: 'A' });
   await setDoc(doc(db, 'games/old1'), { id: 'old1', hostId: 'B', players: ['B', 'C'], status: 'finished', created: 3, rev: 9 });
   await setDoc(doc(db, 'profiles/A'), { name: 'Duke', rating: 1000 });
 });
@@ -76,6 +81,16 @@ await t('group member takes a seat', assertSucceeds(setDoc(doc(C, 'games/lobby1/
 await t('group member adds self to lobby', assertSucceeds(updateDoc(doc(C, 'games/lobby1'), { members: arrayUnion('C') })));
 await t('cannot add someone else to a lobby', assertFails(updateDoc(doc(B, 'games/lobby1'), { members: arrayUnion('Z') })));
 await t('cannot change other lobby fields', assertFails(updateDoc(doc(B, 'games/lobby1'), { name: 'mine', members: arrayUnion('B') })));
+await t('list: open tables in my family group', assertSucceeds(getDocs(query(collection(B, 'games'), where('group', '==', 'POTTER13'), where('status', '==', 'lobby'), where('open', '==', true)))));
+await t('list: cannot list another family\'s open tables', assertFails(getDocs(query(collection(S, 'games'), where('group', '==', 'POTTER13'), where('status', '==', 'lobby'), where('open', '==', true)))));
+await t('seated player starts a full open table', assertSucceeds(updateDoc(doc(B, 'games/open1'), { status: 'playing', players: ['A', 'B'], rev: 1 })));
+await t('invited says I\'m in', assertSucceeds(updateDoc(doc(B, 'games/sched1'), { going: arrayUnion('B') })));
+await t('cannot answer for someone else', assertFails(updateDoc(doc(B, 'games/sched1'), { going: arrayUnion('C') })));
+await t('switch to can\'t make it', assertSucceeds(updateDoc(doc(B, 'games/sched1'), { going: arrayRemove('B'), notGoing: arrayUnion('B') })));
+await t('cannot remove someone else\'s answer', assertFails(updateDoc(doc(B, 'games/sched1'), { going: arrayRemove('A') })));
+await t('non-host cannot start a scheduled table that is not full', assertFails(updateDoc(doc(B, 'games/sched1'), { status: 'playing', players: ['A', 'B'] })));
+await t('anyone signed in reads update notices', assertSucceeds(getDoc(doc(B, 'announcements/old'))));
+await t('regular player cannot post an update notice', assertFails(setDoc(doc(B, 'announcements/new1'), { title: 't', body: 'b', at: 1, by: 'B' })));
 await t('list: my tables by players', assertSucceeds(getDocs(query(collection(C, 'games'), where('players', 'array-contains', 'C')))));
 await t('list: my tables by members', assertSucceeds(getDocs(query(collection(B, 'games'), where('members', 'array-contains', 'B')))));
 await t('list: my tables by host', assertSucceeds(getDocs(query(collection(A, 'games'), where('hostId', '==', 'A')))));

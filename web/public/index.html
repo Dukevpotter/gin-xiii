@@ -250,6 +250,10 @@ select option{color:#111}
 .chatmenu{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .crow{display:flex;gap:8px;margin-top:10px}
 .atrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.plan{border-color:rgba(217,170,75,.55)}
+.plantime{font-family:var(--display);font-size:24px;color:var(--brass)}
+.seatbar{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;border:1px dashed var(--brass);background:rgba(217,170,75,.08)}
+input[type=datetime-local]{color-scheme:dark}
 .emojirow{display:flex;gap:4px;overflow-x:auto;margin-top:10px;padding-bottom:2px}
 .emo{flex:0 0 auto;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(244,237,220,.06);font-size:24px;line-height:1;cursor:pointer}
 .emo:active{transform:scale(.9)}
@@ -919,6 +923,33 @@ let myGroups = [], groupsLoaded = false, unsubGroups = null, grpName = '', grpCo
 let unsubGame = null, unsubSeats = null;
 let sel = new Set(), sortMode = lsGet('gen13-sort') || 'suit', busy = false, showScores = false, showAllLog = false;
 let nick = lsGet('gen13-nick') || '', newName = '';
+let newSize = 0, newSched = false, newWhen = '', newInvite = new Set(), autoStarting = '', showNews = false, newsSending = false;
+/* What's new: shown once per release, and the owner can send it to everyone's phone. */
+const WHATS_NEW = {
+  id: '2026-12-tables',
+  title: "What's new in Gin XIII",
+  items: [
+    { t: 'Table chat', d: "Tap Chat at any table to talk with everyone playing. What you say pops up in a speech bubble next to your name. Tap an emoji for a quick reaction. Put @ and a name in front (like @Jackie) and that person gets a notification." },
+    { t: 'Open seats', d: "Starting a table? Pick how many players. Everyone in the family gets a notification, the first ones in grab the seats, and the game deals by itself when the last seat fills." },
+    { t: 'Schedule a game', d: "Tap Schedule when you start a table, pick a time like 2:30, and pick who to invite. They get an invite to say if they're in, then a reminder 15 minutes before and again when it's time." },
+    { t: 'Big moments', d: "Going out, a double bubble, and winning the game now set off a celebration on every phone at the table." }
+  ]
+};
+function newsUnseen(){ return lsGet('gin13-news') !== WHATS_NEW.id; }
+function newsSheet(){
+  return `<div class="sheet" data-act="closenews"><div class="panel" data-stop="1"><div class="section-h"><h2 style="font-size:24px">${esc(WHATS_NEW.title)}</h2></div>
+    <div class="stack" style="gap:14px;margin-top:6px">${WHATS_NEW.items.map(i => `<div><h3 style="font-size:18px;margin:0 0 4px;color:var(--brass)">${esc(i.t)}</h3><p style="margin:0;line-height:1.45">${esc(i.d)}</p></div>`).join('')}</div>
+    <div class="row" style="margin-top:16px"><button class="btn primary" data-act="closenews">Got it</button>${isAdmin() ? `<button class="btn" data-act="sendNews" ${newsSending ? 'disabled' : ''}>Send this to everyone's phone</button>` : ''}</div></div></div>`;
+}
+function whenText(ms, opts){
+  try { return new Date(ms).toLocaleString([], Object.assign({ weekday: 'short', hour: 'numeric', minute: '2-digit' }, opts || {})); } catch(e){ return new Date(ms).toString(); }
+}
+function defaultWhen(){
+  const d = new Date(Date.now() + 60 * 60 * 1000); d.setMinutes(d.getMinutes() < 30 ? 30 : 60, 0, 0);
+  const z = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+}
+function groupPeople(code){ const g = myGroups.find(x => x.code === code); return g ? (g.members || []).filter(u => u !== me).map(u => ({ uid: u, name: (g.names && g.names[u]) || names[u] || 'Player' })) : []; }
 let solo = false, soloSetup = { bots: 2, level: 'medium', coach: true }, botTimer = null, botRev = -1;
 let whyFor = null, pendingWarn = null, hideCoach = false, coachCache = { key: '', data: null }, botLevelPick = 'medium', confirmQuit = false;
 const names = {};
@@ -1025,7 +1056,7 @@ function startApp(){
   if (appStarted) return; appStarted = true;
   const timer = setTimeout(() => { if (!gamesLoaded){ loadNote = "The game server isn't answering yet. Check your connection."; render(); } }, 10000);
   // Only tables you're part of: ones you started, joined, or played at.
-  const lists = {}, fresh = {};
+  const lists = {}, fresh = {}; let openCodes = '', openUnsubs = [];
   const onList = key => s => {
     lists[key] = s.docs.map(d => d.data()); fresh[key] = !s.metadata.fromCache;
     const byId = {}; Object.values(lists).forEach(a => a.forEach(g => { byId[g.id] = g; }));
@@ -1052,9 +1083,17 @@ function startApp(){
     groupsLoaded = true;
     if (!myGroups.some(g => g.code === tableGroup)) tableGroup = myGroups[0] ? myGroups[0].code : '';
     clearTimeout(leaderTimer); leaderTimer = setTimeout(loadLeaders, 300);
+    const codes = myGroups.map(g => g.code).slice(0, 10).sort().join(',');
+    if (codes !== openCodes){
+      openCodes = codes; openUnsubs.forEach(f => f()); openUnsubs = []; window.__openUnsubs = openUnsubs;
+      Object.keys(lists).filter(k => k.startsWith('o:')).forEach(k => delete lists[k]);
+      myGroups.slice(0, 10).forEach(g => openUnsubs.push(db.collection('games').where('group', '==', g.code).where('status', '==', 'lobby').where('open', '==', true).limit(20).onSnapshot(onList('o:' + g.code), () => {})));
+    }
     render();
   }, () => { groupsLoaded = true; render(); });
   if (isAdmin()) unsubInbox = db.collection('contact').orderBy('at', 'desc').limit(100).onSnapshot(s => { inbox = s.docs.map(d => Object.assign({ id: d.id }, d.data())); render(); }, () => {});
+  if (newsUnseen() && lsGet('gin13-seen-app')) showNews = true;
+  lsSet('gin13-seen-app', '1');
   route();
 }
 /* Rankings: everyone in your family groups (profiles are looked up one at a time; nobody can list them all). */
@@ -1226,7 +1265,7 @@ function recordSolo(){
   lsSet('gin13-vscpu', JSON.stringify(st)); G.statsRecorded = true; saveSolo();
 }
 function stopApp(){
-  if (unsubGames) [].concat(unsubGames).forEach(f => f()); unsubGames = null; appStarted = false; games = []; gamesLoaded = false;
+  if (unsubGames) [].concat(unsubGames).forEach(f => f()); unsubGames = null; (window.__openUnsubs || []).forEach(f => f()); window.__openUnsubs = []; appStarted = false; games = []; gamesLoaded = false;
   [unsubLeaders, unsubProfile, unsubInbox, unsubGroups].forEach(f => f && f()); unsubLeaders = unsubProfile = unsubInbox = unsubGroups = null; myProfile = null; leaders = []; inbox = []; myGroups = []; groupsLoaded = false;
   window.removeEventListener('hashchange', route);
   if (gameId) closeGame();
@@ -1398,6 +1437,7 @@ function route(){
   const pages = ['#profile', '#contact', '#inbox', '#account'];
   page = pages.includes(location.hash) ? location.hash.slice(1) : /^#group-[A-Z0-9]{4,20}$/.test(location.hash) ? location.hash.slice(1) : '';
   if (page === 'inbox' && !isAdmin()) page = '';
+  if (location.hash === '#news'){ showNews = true; closeGame(); page = ''; render(); return; }
   if (page){ closeGame(); page = location.hash.slice(1); deleteStep = 0; contactSent = false; render(); return; }
   if (location.hash === '#solo') openSolo();
   else if (m && db) openGame(m[1]); else closeGame();
@@ -1681,14 +1721,39 @@ const act = {
     if (!grp) return toast('Start or join a family group first. Tables are for the people in your group.');
     busy = true; render();
     try {
-      await db.doc('games/' + id).set({ id, name, group: grp.code, groupName: grp.name || '', hostId: me, hostName: (nick || 'Family').slice(0, 20), members: [me], invited: [], created: Date.now(), status: 'lobby', rev: 0 });
+      const doc = { id, name, group: grp.code, groupName: grp.name || '', hostId: me, hostName: (nick || 'Family').slice(0, 20), members: [me], invited: [], created: Date.now(), status: 'lobby', rev: 0 };
+      if (newSched){
+        const at = new Date(newWhen || defaultWhen()).getTime();
+        if (!at || isNaN(at) || at < Date.now() - 60000){ busy = false; render(); return toast('Pick a time that hasn’t passed yet.'); }
+        if (!newInvite.size){ busy = false; render(); return toast('Pick at least one person to invite.'); }
+        doc.startAt = at; try { doc.tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch(e){ doc.tz = ''; }
+        doc.invited = [...newInvite].slice(0, 11); doc.going = [me]; doc.notGoing = [];
+        doc.size = newSize || Math.min(12, doc.invited.length + 1);
+      } else if (newSize){ doc.size = newSize; doc.open = true; }
+      await db.doc('games/' + id).set(doc);
       await db.doc(`games/${id}/seats/${me}`).set({ uid: me, nick: (nick || '').slice(0, 20), joinedAt: Date.now() });
-      newName = ''; location.hash = 'game-' + id;
+      newName = ''; newSched = false; newWhen = ''; newInvite.clear(); newSize = 0; location.hash = 'game-' + id;
     } catch(e){ toast(e && e.code === 'quota_exceeded' ? 'Too many saved games. Delete a finished one first.' : "Couldn't create the game. Try again."); }
     busy = false; render();
   },
+  async rsvp(yes){
+    if (!gameId || !G) return;
+    const F = firebase.firestore.FieldValue;
+    try { await db.doc('games/' + gameId).update(yes ? { going: F.arrayUnion(me), notGoing: F.arrayRemove(me) } : { going: F.arrayRemove(me), notGoing: F.arrayUnion(me) }); toast(yes ? "You're in. We'll remind you before it starts." : "Got it. We'll let them know you can't make it."); }
+    catch(e){ toast("Couldn't save that. Try again."); }
+  },
+  async sendNews(){
+    if (!isAdmin() || newsSending) return;
+    newsSending = true; render();
+    try {
+      await db.doc('announcements/' + WHATS_NEW.id).set({ title: 'New in Gin XIII', body: WHATS_NEW.items.map(i => i.t).join(', ') + '. Tap to see how.', at: Date.now(), by: me });
+      toast('Sent. Everyone with notifications on will get it.');
+    } catch(e){ toast(e && e.code === 'permission-denied' ? 'This update was already sent.' : "Couldn't send it. Try again."); }
+    newsSending = false; render();
+  },
   async join(){
     if (!nick.trim()) return toast('Type the name your family knows you by first.');
+    if (G && G.size && seats.length >= G.size) return toast('This table is full.');
     busy = true; render();
     try {
       await db.doc(`games/${gameId}/seats/${me}`).set({ uid: me, nick: nick.trim().slice(0, 20), joinedAt: Date.now() });
@@ -1698,13 +1763,15 @@ const act = {
     busy = false; render();
   },
   async leave(){ busy = true; render(); try { await db.doc(`games/${gameId}/seats/${me}`).delete(); } catch(e){} busy = false; render(); },
-  async start(){
+  async start(auto){
+    if (auto){ if (autoStarting === gameId) return; autoStarting = gameId; }
     const ratings = {};
     for (const st of seats){ if (st.bot) continue; try { const pr = await db.doc('profiles/' + st.uid).get(); ratings[st.uid] = (pr.exists && pr.data().rating) || 1000; } catch(e){ ratings[st.uid] = 1000; } }
     commit(n => {
       n.ratings = ratings;
       if (n.status !== 'lobby') return false;
-      if (n.hostId !== me) throw E('Only the person who made the game can start it.');
+      const full = n.size && seats.length >= n.size && seats.some(x => x.uid === me);
+      if (n.hostId !== me && !full) throw E('Only the person who made the game can start it.');
       if (seats.length < 2) throw E('You need at least 2 players. Add a computer player if no one else is around.');
       if (seats.length > 12) throw E('Gin XIII supports up to 12 players.');
       n.players = seats.map(s => s.uid);
@@ -1960,6 +2027,7 @@ function render(){
   else if (gameId) html = renderGame();
   else html = renderHome(false);
   html += bubbles.length ? `<div class="bubbles" aria-live="polite">${bubbles.map(b => `<div class="bubble${b.forMe ? ' forme' : ''}${b.emo ? ' emobig' : ''}">${esc(b.text)}</div>`).join('')}</div>` : '';
+  if (showNews && me) html += newsSheet();
   app.innerHTML = html;
   syncChat();
   if (f){ const el = document.getElementById(f); if (el){ el.focus(); if (el.setSelectionRange && el.value != null){ const l = el.value.length; try { el.setSelectionRange(l, l); } catch(e){} } } }
@@ -1981,6 +2049,19 @@ function rulesHTML(open){
   </ul></details>`;
 }
 
+function newTableOptsHTML(){
+  const sizes = [0, 2, 3, 4, 5, 6];
+  const people = groupPeople(tableGroup);
+  return `<label style="margin-top:12px">How many players?</label>
+    <div class="row">${sizes.map(n => `<button class="btn small ${newSize === n ? 'primary' : ''}" data-act="newSize" data-v="${n}" aria-pressed="${newSize === n}">${n ? n : 'Any'}</button>`).join('')}</div>
+    <p class="hint" style="margin:6px 0 0">${newSize ? `Everyone in the family gets a notification. The game deals by itself when all ${newSize} seats are filled.` : "You deal when you're ready."}</p>
+    <label style="margin-top:12px">When?</label>
+    <div class="row"><button class="btn small ${!newSched ? 'primary' : ''}" data-act="newSched" data-v="0" aria-pressed="${!newSched}">Now</button><button class="btn small ${newSched ? 'primary' : ''}" data-act="newSched" data-v="1" aria-pressed="${newSched}">Schedule</button></div>
+    ${newSched ? `<input type="datetime-local" id="gwhen" style="margin-top:8px" value="${esc(newWhen || defaultWhen())}">
+      <label style="margin-top:12px">Who's invited?</label>
+      ${people.length ? `<div class="row">${people.map(p => `<button class="btn small ${newInvite.has(p.uid) ? 'primary' : ''}" data-act="newInvite" data-id="${esc(p.uid)}" aria-pressed="${newInvite.has(p.uid)}">${esc(p.name)}</button>`).join('')}</div>
+      <p class="hint" style="margin:6px 0 0">They get an invite to say if they're in, plus a reminder 15 minutes before and when it's time.</p>` : '<p class="muted">No one else is in this family group yet.</p>'}` : ''}`;
+}
 function renderHome(noDb){
   const head = brand(authUser ? `<a class="btn small" href="#profile">${myProfile ? rankFor(myProfile.rating || 1000) + ' · ' : ''}Profile</a>` : '');
   if (noDb){
@@ -1990,7 +2071,10 @@ function renderHome(noDb){
     ? `<p class="muted">${esc(loadNote || 'Finding tables…')}</p>`
     : games.length
       ? `<div class="gamelist">${games.slice().sort((a, b) => invitedTo(b) - invitedTo(a)).map(g => {
-          const st = invitedTo(g) ? '<span class="pill live">Invited · Join</span>' : g.status === 'lobby' ? '<span class="pill live">Seating players</span>'
+          const st = g.status === 'lobby' && g.startAt ? `<span class="pill live">${esc(whenText(g.startAt))}${(g.going || []).length ? ` · ${(g.going || []).length} in` : ''}</span>`
+            : invitedTo(g) ? '<span class="pill live">Invited · Join</span>'
+            : g.status === 'lobby' && g.size ? `<span class="pill live">Open seats · ${(g.members || []).length}/${g.size}</span>`
+            : g.status === 'lobby' ? '<span class="pill live">Seating players</span>'
             : g.status === 'finished' ? '<span class="pill">Final</span>'
             : `<span class="pill live">Hand ${g.handNo + 1} of 13</span>`;
           const ppl = g.players ? g.players.map(u => (g.nicks && g.nicks[u]) || 'Player').join(', ') : 'Open seats';
@@ -2008,10 +2092,12 @@ function renderHome(noDb){
       <h3 style="font-size:17px;margin-bottom:10px">Start a new game</h3>
       ${canWrite && groupsLoaded && !myGroups.length ? `<p class="muted" style="margin:0">Online tables are for the people in your family group. Start a group or join one above, then start a table here.</p>`
       : canWrite ? `${myGroups.length > 1 ? `<label>Family group</label><div class="row" style="margin-bottom:10px">${myGroups.map(g => `<button class="btn small ${g.code === tableGroup ? 'primary' : ''}" data-act="tableGroup" data-v="${esc(g.code)}" aria-pressed="${g.code === tableGroup}">${esc(g.name)}</button>`).join('')}</div>` : ''}<label for="gname">Table name</label><input type="text" id="gname" maxlength="40" placeholder="${esc((nick || 'Family') + "'s table")}" value="${esc(newName)}">
-      <div class="row" style="margin-top:10px"><button class="btn primary" data-act="create" ${busy || !me ? 'disabled' : ''}>Start a table</button></div>`
+      ${newTableOptsHTML()}
+      <div class="row" style="margin-top:10px"><button class="btn primary" data-act="create" ${busy || !me ? 'disabled' : ''}>${newSched ? 'Schedule game' : 'Start a table'}</button></div>`
       : `<p class="muted" style="margin:0">You can watch this game, but you're not seated at it.</p>`}
     </div>
     ${rulesHTML(false)}
+    <p style="text-align:center;margin:0"><button class="linkbtn" data-act="opennews">What's new in Gin XIII</button></p>
   </div>` + footerHTML();
 }
 
@@ -2232,12 +2318,34 @@ function invitePanelHTML(){
     <p class="hint" style="margin-bottom:0">Someone not in the app yet? <button class="linkbtn" data-act="invite">Send a link instead</button></p>
   </div>`;
 }
+function lobbyPlanHTML(seated){
+  const bits = [];
+  if (G.startAt){
+    const going = (G.going || []), no = (G.notGoing || []), inv = (G.invited || []);
+    const nm = u => (G.hostId === u && G.hostName) || names[u] || (myGroups.find(g => g.code === G.group) || { names: {} }).names[u] || 'Player';
+    const mine = (inv.includes(me) || G.hostId === me);
+    const said = going.includes(me) ? 'yes' : no.includes(me) ? 'no' : '';
+    bits.push(`<div class="panel plan"><div class="plantime">${esc(whenText(G.startAt, { month: 'short', day: 'numeric' }))}</div>
+      <p class="muted" style="margin:4px 0 10px">${Date.now() >= G.startAt ? "It's time. Take a seat below." : 'Scheduled game. Reminders go out 15 minutes before and at start time.'}</p>
+      ${going.length ? `<p style="margin:0 0 4px"><b>In:</b> ${going.map(u => esc(nm(u))).join(', ')}</p>` : ''}
+      ${no.length ? `<p class="muted" style="margin:0 0 4px">Can't make it: ${no.map(u => esc(nm(u))).join(', ')}</p>` : ''}
+      ${inv.filter(u => !going.includes(u) && !no.includes(u)).length ? `<p class="muted" style="margin:0">Haven't answered: ${inv.filter(u => !going.includes(u) && !no.includes(u)).map(u => esc(nm(u))).join(', ')}</p>` : ''}
+      ${mine && G.hostId !== me ? `<div class="row" style="margin-top:10px"><button class="btn small ${said === 'yes' ? 'primary' : ''}" data-act="rsvp" data-v="1">I'm in</button><button class="btn small ${said === 'no' ? 'primary' : ''}" data-act="rsvp" data-v="0">Can't make it</button></div>` : ''}</div>`);
+  }
+  if (G.size){
+    const left = Math.max(0, G.size - seats.length);
+    bits.push(`<div class="seatbar"><b>${seats.length} of ${G.size} seats taken</b><span class="muted">${left ? `${left} open · deals by itself when the last seat fills` : 'Full · dealing…'}</span></div>`);
+  }
+  return bits.join('');
+}
 function renderLobby(back){
+  if (G.size && seats.length >= G.size && seats.some(s => s.uid === me) && G.status === 'lobby' && autoStarting !== gameId) setTimeout(() => { if (G && G.status === 'lobby') act.start(true); }, 600);
   const seated = seats.some(s => s.uid === me);
   const host = G.hostId === me;
   return `<div class="topbar">${back}${host ? `<button class="btn small" data-act="remove" ${busy ? 'disabled' : ''}>Delete table</button>` : ''}</div>
   <div class="stack">
     <div><h1 style="font-size:30px">${esc(G.name)}</h1>${G.groupName ? `<p class="muted" style="margin:4px 0 0;font-size:13px">${esc(G.groupName)}</p>` : ''}<p class="muted" style="margin:6px 0 0">Waiting for players. Invite your family below. They get it in the app and tap Join.</p></div>
+    ${lobbyPlanHTML(seated)}
     ${invitePanelHTML()}
     <div class="panel">
       <h3 style="font-size:17px;margin-bottom:10px">At the table (${seats.length})</h3>
@@ -2248,6 +2356,7 @@ function renderLobby(back){
     </div>
     ${me && canWrite ? (seated
       ? `<div class="row"><button class="btn" data-act="leave" ${busy ? 'disabled' : ''}>Leave table</button>${host ? `<button class="btn primary" data-act="start" ${busy || seats.length < 2 ? 'disabled' : ''}>Deal hand 1</button>` : '<span class="muted">The host deals when everyone is in.</span>'}</div>`
+      : G.size && seats.length >= G.size ? `<p class="muted">This table is full.</p>`
       : `<div class="panel"><label for="nick">Your name at the table</label><input type="text" id="nick" maxlength="20" value="${esc(nick)}"><div class="row" style="margin-top:10px"><button class="btn primary" data-act="join" ${busy ? 'disabled' : ''}>Join</button></div></div>`)
       : `<p class="muted">You can watch this game, but you're not seated at it.</p>`}
     ${host && seats.length < 2 ? '<p class="hint">You need at least 2 players to deal.</p>' : ''}
@@ -2447,7 +2556,14 @@ function onClick(e){
   else if (a === 'welcome') auth.welcome();
   else if (a === 'skipCode') auth.skipCode();
   else if (a === 'groupForm'){ groupFormOpen = t.dataset.v || ''; render(); }
-  else if (a === 'tableGroup'){ tableGroup = t.dataset.v; render(); }
+  else if (a === 'tableGroup'){ tableGroup = t.dataset.v; newInvite.clear(); render(); }
+  else if (a === 'newSize'){ newSize = +t.dataset.v; render(); }
+  else if (a === 'newSched'){ newSched = t.dataset.v === '1'; if (newSched && !newWhen) newWhen = defaultWhen(); render(); }
+  else if (a === 'newInvite'){ const u = t.dataset.id; newInvite.has(u) ? newInvite.delete(u) : newInvite.add(u); render(); }
+  else if (a === 'rsvp') act.rsvp(t.dataset.v === '1');
+  else if (a === 'closenews'){ showNews = false; lsSet('gin13-news', WHATS_NEW.id); if (location.hash === '#news') location.hash = ''; render(); }
+  else if (a === 'sendNews') act.sendNews();
+  else if (a === 'opennews'){ showNews = true; render(); }
   else if (a === 'groupCreate') groupAct(async () => { const code = await Groups.create(grpName, grpCode); grpName = grpCode = ''; groupFormOpen = ''; location.hash = 'group-' + code; toast('Group created. Share the code with your family.'); });
   else if (a === 'groupJoin') groupAct(async () => { const r = await Groups.join(joinCode); joinCode = ''; groupFormOpen = ''; toast('You joined ' + (r.name || 'the group') + '.'); });
   else if (a === 'groupJoinRetry') groupAct(async () => { await Groups.join(joinCode); joinCode = ''; const id = gameId; closeGame(); if (id) openGame(id); });
@@ -2529,6 +2645,7 @@ app.addEventListener('change', e => {
 function onInput(e){
   if (e.target.id === 'nick'){ nick = e.target.value; lsSet('gen13-nick', nick); }
   if (e.target.id === 'gname'){ newName = e.target.value; }
+  if (e.target.id === 'gwhen'){ newWhen = e.target.value; }
   if (e.target.id === 'grpname') grpName = e.target.value;
   if (e.target.id === 'grpcode') grpCode = e.target.value;
   if (e.target.id === 'joincode') joinCode = e.target.value;
