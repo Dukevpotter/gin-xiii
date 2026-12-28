@@ -4,6 +4,7 @@
 // Each phone's push subscription is saved on that person's private account record (members/{uid}.push).
 const { onDocumentUpdated, onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { defineSecret } = require('firebase-functions/params');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 const admin = require('firebase-admin');
 const webpush = require('web-push');
 
@@ -89,4 +90,61 @@ exports.reportAlert = onDocumentCreated({ document: 'reports/{r}', secrets: [VAP
     webpush.setVapidDetails('mailto:duke@apotheosisconsulting.io', VAPID_PUBLIC.value(), VAPID_PRIVATE.value());
     await pushTo(owner.uid, { title: 'Gin XIII: chat message reported', body: String(r.text || '').slice(0, 140), url: '/', tag: 'report-' + ev.params.r });
   } catch (e) { console.warn('report alert failed', e && e.message); }
+});
+
+// ---- Open seats, scheduled games, and "What's new" notices ----
+const vapid = () => webpush.setVapidDetails('mailto:duke@apotheosisconsulting.io', VAPID_PUBLIC.value(), VAPID_PRIVATE.value());
+function whenText(ms, tz) {
+  try { return new Date(ms).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: tz || 'America/Chicago', timeZoneName: 'short' }); }
+  catch (e) { return new Date(ms).toUTCString(); }
+}
+
+// A new table: open seats tell the whole family group; a scheduled game invites the people picked.
+exports.tableOpened = onDocumentCreated({ document: 'games/{id}', secrets: [VAPID_PUBLIC, VAPID_PRIVATE], region: 'us-central1', retry: false }, async ev => {
+  const g = ev.data && ev.data.data(); if (!g || g.status !== 'lobby') return;
+  const id = ev.params.id, host = g.hostName || 'Someone', table = g.name || 'a table';
+  vapid();
+  if (g.startAt) {
+    const to = (g.invited || []).filter(u => u !== g.hostId);
+    await Promise.all(to.map(u => pushTo(u, { title: `${host} scheduled a game`, body: `${table} · ${whenText(g.startAt, g.tz)}. Tap to say if you're in.`, url: '/#game-' + id, tag: 'sched-' + id })));
+  } else if (g.open && g.size) {
+    const grp = (await db.doc('groups/' + (g.group || 'POTTER13')).get()).data() || {};
+    const to = (grp.members || []).filter(u => u !== g.hostId);
+    const left = Math.max(1, g.size - 1);
+    await Promise.all(to.map(u => pushTo(u, { title: `${host} opened a table`, body: `${table}: ${left} open seat${left === 1 ? '' : 's'}. First ones in get to play.`, url: '/#game-' + id, tag: 'open-' + id })));
+  }
+});
+
+// Every 5 minutes: remind people about scheduled games 15 minutes before and when it's time.
+exports.remindGames = onSchedule({ schedule: 'every 5 minutes', region: 'us-central1', secrets: [VAPID_PUBLIC, VAPID_PRIVATE] }, async () => {
+  const now = Date.now();
+  const snap = await db.collection('games').where('startAt', '>=', now - 30 * 60 * 1000).where('startAt', '<=', now + 20 * 60 * 1000).limit(100).get();
+  if (snap.empty) return;
+  vapid();
+  for (const d of snap.docs) {
+    const g = d.data(); if (g.status !== 'lobby') continue;
+    const going = [...new Set([...(g.going || []), g.hostId])];
+    const waiting = (g.invited || []).filter(u => !(g.going || []).includes(u) && !(g.notGoing || []).includes(u));
+    const table = g.name || 'your table', url = '/#game-' + d.id;
+    const left = g.startAt - now;
+    if (!g.reminded15 && left <= 16 * 60 * 1000 && left > 2 * 60 * 1000) {
+      await Promise.all([
+        ...going.map(u => pushTo(u, { title: 'Game in 15 minutes', body: `${table} starts at ${whenText(g.startAt, g.tz)}.`, url, tag: 'rem-' + d.id })),
+        ...waiting.map(u => pushTo(u, { title: 'Game in 15 minutes', body: `${table}. Are you in? Tap to answer.`, url, tag: 'rem-' + d.id }))]);
+      await d.ref.update({ reminded15: true });
+    } else if (!g.remindedNow && left <= 2 * 60 * 1000) {
+      await Promise.all([...going, ...waiting].map(u => pushTo(u, { title: "It's game time", body: `${table} is starting. Tap to take your seat.`, url, tag: 'rem-' + d.id })));
+      await d.ref.update({ remindedNow: true, reminded15: true });
+    }
+  }
+});
+
+// The owner posted a "What's new" notice: send it to everyone's phone.
+exports.announce = onDocumentCreated({ document: 'announcements/{a}', secrets: [VAPID_PUBLIC, VAPID_PRIVATE], region: 'us-central1', retry: false, timeoutSeconds: 300 }, async ev => {
+  const a = ev.data && ev.data.data(); if (!a) return;
+  vapid();
+  const members = await db.collection('members').get();
+  const ids = members.docs.filter(m => (m.data().push || []).length || (m.data().fcm || []).length).map(m => m.id);
+  for (let i = 0; i < ids.length; i += 20) await Promise.all(ids.slice(i, i + 20).map(u => pushTo(u, { title: a.title || 'New in Gin XIII', body: a.body || 'Tap to see what changed.', url: '/#news', tag: 'news-' + ev.params.a })));
+  console.log('announce sent to', ids.length);
 });
